@@ -1,17 +1,18 @@
 {
   "firstRunAt": "2026-12-25T18:27:37.579Z",
-  "lastRunAt": "2026-12-25T21:02:39.827Z",
+  "lastRunAt": "2026-12-25T21:08:55.295Z",
   "lastError": null,
-  "totalRuns": 11,
+  "totalRuns": 12,
   "targetArticleCheck": {
     "checked": false,
     "found": false,
     "updated": false,
     "targetArticleId": 381235,
     "targetChannelId": 22147,
-    "message": "Обновление публикации не удалось: AniXart принял запрос, но проверка блоков не пройдена."
+    "message": "Обновление публикации не удалось: Превышен лимит блоков AniXart: 37 из 25. Исходное содержимое не изменено."
   },
   "processedArticleIds": [
+    "381262",
     "381259",
     "381256",
     "381253",
