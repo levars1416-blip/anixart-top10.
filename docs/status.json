@@ -1,13 +1,17 @@
 {
   "firstRunAt": "2026-12-25T18:27:37.579Z",
-  "lastRunAt": "2026-12-25T19:51:22.152Z",
+  "lastRunAt": "2026-12-25T20:11:50.013Z",
   "lastError": null,
-  "totalRuns": 8,
+  "totalRuns": 9,
   "targetArticleCheck": {
     "checked": true,
     "found": true,
-    "isOwnBlog": true,
-    "updated": true,
-    "message": "ТОП-10 успешно обновлён и проверен в личном блоге."
+    "isOwnBlog": false,
+    "updated": false,
+    "targetArticleId": 381235,
+    "targetChannelId": 22147,
+    "targetChannelTitle": "Статистика Anixart",
+    "isBlog": false,
+    "message": "Публикация проверена. Это обычный канал, обновление пока не выполнялось."
   }
 }
