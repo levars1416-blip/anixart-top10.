@@ -8,6 +8,7 @@ const CONFIG = {
   feedPages: 5,
   refreshSubscribersHours: 24,
   targetArticleId: 381235,
+  targetChannelId: 22147,
 };
 
 const ROOT = process.cwd();
@@ -226,14 +227,14 @@ async function refreshSubscribers(client, channels) {
   return updated;
 }
 
-        async function checkTargetArticle(client, channels) {
+async function checkTargetArticle(client, channels) {
   try {
     const response = await client.endpoints.article.article(
       CONFIG.targetArticleId
     );
 
     if (response?.code !== 0 || !response.article) {
-      throw new Error('Не удалось получить новую публикацию.');
+      throw new Error('Не удалось получить публикацию.');
     }
 
     const article = response.article;
@@ -243,32 +244,163 @@ async function refreshSubscribers(client, channels) {
       throw new Error('У публикации не найден канал.');
     }
 
-    const isBlog = channel.is_blog ?? channel.isBlog;
-
-    if (isBlog === true) {
-      throw new Error('Эта публикация принадлежит личному блогу.');
+    if (Number(channel.id) !== CONFIG.targetChannelId) {
+      throw new Error('ID канала не совпадает. Обновление отменено.');
     }
 
+    const isBlog = channel.is_blog ?? channel.isBlog;
+
     if (isBlog !== false) {
+      throw new Error('Это не подтверждённый обычный канал.');
+    }
+
+    if (article.is_deleted || article.isDeleted) {
+      throw new Error('Публикация удалена.');
+    }
+
+    const blocks = article.payload?.blocks;
+
+    if (!Array.isArray(blocks)) {
+      throw new Error('Не удалось прочитать блоки публикации.');
+    }
+
+    const now = new Date();
+
+    // Только обычные каналы. Неактивные тоже учитываются.
+    const top = Object.values(channels)
+      .filter(item =>
+        item.isBlog === false &&
+        !item.isDeleted
+      )
+      .sort((a, b) =>
+        Number(b.subscribers || 0) -
+        Number(a.subscribers || 0)
+      )
+      .slice(0, 10);
+
+    const dateText = now.toLocaleString('ru-RU', {
+      timeZone: 'Europe/Moscow',
+    });
+
+    const generatedBlocks = [
+      {
+        id: 't10h00001',
+        type: 'paragraph',
+        name: 'paragraph',
+        data: {
+          text: '🏆 ТОП-10 каналов AniXart',
+          text_length: '🏆 ТОП-10 каналов AniXart'.length,
+        },
+      },
+      {
+        id: 't10r00001',
+        type: 'paragraph',
+        name: 'paragraph',
+        data: {
+          text: `🕒 Обновлено: ${dateText}`,
+          text_length: `🕒 Обновлено: ${dateText}`.length,
+        },
+      },
+      ...top.map((item, index) => {
+        const medals = ['🥇', '🥈', '🥉'];
+        const medal = medals[index] || '🏅';
+
+        const text =
+          `${medal} ${index + 1}. ${item.title} — ` +
+          `${Number(item.subscribers || 0).toLocaleString('ru-RU')} подписчиков`;
+
+        return {
+          id: `t10r${String(index + 2).padStart(5, '0')}`,
+          type: 'paragraph',
+          name: 'paragraph',
+          data: {
+            text,
+            text_length: text.length,
+          },
+        };
+      }),
+    ];
+
+    // Удаляем только блоки, созданные нашим рейтингом.
+    const isRatingBlock = id =>
+      /^t10[hr]\d{5}$/.test(String(id || ''));
+
+    const preservedBlocks = blocks.filter(
+      block => !isRatingBlock(block?.id)
+    );
+
+    const updatedBlocks = [
+      ...preservedBlocks,
+      ...generatedBlocks,
+    ];
+
+    if (updatedBlocks.length > 25) {
       throw new Error(
-        'AniXart не сообщил тип канала. Безопасное обновление отменено.'
+        `Превышен лимит блоков AniXart: ${updatedBlocks.length} из 25. ` +
+        'Исходное содержимое не изменено.'
       );
     }
 
-    if (article.is_deleted) {
-      throw new Error('Публикация удалена.');
+    const editResult = await client.endpoints.article.edit(
+      CONFIG.targetArticleId,
+      {
+        is_signed: article.is_signed === true,
+        repost_article_id: article.repost_article?.id ?? null,
+        payload: {
+          time: Date.now(),
+          version: article.payload.version || '2.29.0-rc.1',
+          blocks: updatedBlocks,
+          block_count: updatedBlocks.length,
+        },
+      }
+    );
+
+    if (editResult?.code !== 0) {
+      throw new Error(
+        `AniXart отклонил обновление. Код: ${editResult?.code}`
+      );
+    }
+
+    // Повторно читаем публикацию и проверяем сохранение.
+    const verification = await client.endpoints.article.article(
+      CONFIG.targetArticleId
+    );
+
+    const savedArticle = verification?.article;
+
+    if (
+      verification?.code !== 0 ||
+      !savedArticle ||
+      Number(savedArticle.channel?.id) !== CONFIG.targetChannelId
+    ) {
+      throw new Error('Не удалось подтвердить сохранение публикации.');
+    }
+
+    const savedBlocks = savedArticle.payload?.blocks || [];
+    const savedIds = new Set(
+      savedBlocks.map(block => String(block.id))
+    );
+
+    const allSaved = generatedBlocks.every(
+      block => savedIds.has(block.id)
+    );
+
+    if (!allSaved) {
+      throw new Error(
+        'AniXart принял запрос, но проверка блоков не пройдена.'
+      );
     }
 
     return {
       checked: true,
       found: true,
       isOwnBlog: false,
-      updated: false,
+      updated: true,
       targetArticleId: CONFIG.targetArticleId,
-      targetChannelId: Number(channel.id),
-      targetChannelTitle: String(channel.title || 'Без названия'),
-      isBlog: false,
-      message: 'Публикация проверена. Это обычный канал, обновление пока не выполнялось.',
+      targetChannelId: CONFIG.targetChannelId,
+      topCount: top.length,
+      updatedAt: now.toISOString(),
+      message: `ТОП-${top.length} каналов успешно опубликован и проверен.`,
     };
   } catch (error) {
     return {
@@ -276,10 +408,11 @@ async function refreshSubscribers(client, channels) {
       found: false,
       isOwnBlog: false,
       updated: false,
-      message: `Проверка новой публикации не удалась: ${error.message}`,
+      targetArticleId: CONFIG.targetArticleId,
+      message: `Обновление публикации не удалось: ${error.message}`,
     };
   }
-}
+}        
   
 function renderPage(channels, state) {
   const now = new Date();
