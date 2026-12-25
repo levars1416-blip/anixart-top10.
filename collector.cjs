@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { Anixart } = require('anixapi');
+const { Anixart, DefaultResult } = require('anixapi');
 
 const CONFIG = {
   feedPages: 5,
