@@ -289,6 +289,36 @@ async function refreshSubscribers(client, channels) {
   return updated;
 }
 
+// Извлекает текст блока с учётом нескольких возможных форматов ответа API.
+function getBlockText(block) {
+  const candidates = [
+    block?.data?.text,
+    block?.data?.content,
+    block?.text,
+    block?.content,
+  ];
+
+  for (const value of candidates) {
+    if (typeof value === 'string') return value.trim();
+  }
+
+  return '';
+}
+
+// Распознаёт автоматические блоки рейтинга по ID ИЛИ по их содержимому.
+// Это важно: AniXart может изменить ID блока после сохранения.
+function isRatingBlock(block) {
+  const id = String(block?.id ?? '');
+  const text = getBlockText(block);
+
+  if (/^t10[hr]\d{5}$/i.test(id)) return true;
+  if (text === '🏆 ТОП-10 каналов AniXart') return true;
+  if (/^🕒\s*Обновлено\s*:/u.test(text)) return true;
+
+  // Строка рейтинга: медаль, номер, название, разделитель и число подписчиков.
+  return /^(?:🥇|🥈|🥉|🏅)\s*\d+\.\s*.+\s+—\s+[\d\s.,\u00A0]+\s+подписчик(?:а|ов)?$/u.test(text);
+}
+
 async function checkTargetArticle(client, channels) {
   try {
     const response = await client.endpoints.article.article(CONFIG.targetArticleId);
@@ -365,8 +395,9 @@ async function checkTargetArticle(client, channels) {
       }),
     ];
 
-    const isRatingBlock = id => /^t10[hr]\d{5}$/.test(String(id || ''));
-    const preservedBlocks = blocks.filter(block => !isRatingBlock(block?.id));
+    // Удаляем предыдущий рейтинг как по ID, так и по тексту.
+    // Остальные блоки публикации, включая вступление пользователя, сохраняются.
+    const preservedBlocks = blocks.filter(block => !isRatingBlock(block));
     const updatedBlocks = [...preservedBlocks, ...generatedBlocks];
 
     if (updatedBlocks.length > 25) {
@@ -404,12 +435,34 @@ async function checkTargetArticle(client, channels) {
       throw new Error('Не удалось подтвердить сохранение публикации.');
     }
 
-    const savedBlocks = savedArticle.payload?.blocks || [];
-    const savedIds = new Set(savedBlocks.map(block => String(block.id)));
-    const allSaved = generatedBlocks.every(block => savedIds.has(block.id));
+    const savedBlocks = savedArticle.payload?.blocks;
+    if (!Array.isArray(savedBlocks)) {
+      throw new Error('AniXart сохранил запрос, но блоки не удалось перечитать.');
+    }
 
-    if (!allSaved) {
-      throw new Error('AniXart принял запрос, но проверка блоков не пройдена.');
+    // Сверяем текст каждого созданного блока, а не ID:
+    // сервер может присвоить блокам другие идентификаторы.
+    const savedTexts = savedBlocks.map(getBlockText);
+    const missingTexts = generatedBlocks
+      .map(block => String(block.data.text))
+      .filter(expectedText => !savedTexts.includes(expectedText));
+
+    if (missingTexts.length > 0) {
+      throw new Error(
+        `AniXart принял запрос, но проверка текста не пройдена: отсутствует ${missingTexts.length} блок(ов).`
+      );
+    }
+
+    // Дополнительная защита от дублей: после сохранения должен остаться
+    // ровно один заголовок автоматически создаваемого рейтинга.
+    const savedRatingTitles = savedBlocks.filter(block =>
+      getBlockText(block) === '🏆 ТОП-10 каналов AniXart'
+    );
+
+    if (savedRatingTitles.length !== 1) {
+      throw new Error(
+        `После сохранения найдено заголовков рейтинга: ${savedRatingTitles.length}, ожидался 1.`
+      );
     }
 
     return {
