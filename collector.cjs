@@ -79,7 +79,6 @@ async function collectFeed(client, channels) {
 
   for (let page = 1; page <= CONFIG.feedPages; page++) {
     try {
-      const response = await client.endpoints.feed.latestArticles(page);
 
 const articles = await client.getLatestFeed(page);
 
@@ -362,6 +361,13 @@ async function main() {
 
   const client = new Anixart();
 
+  const login = process.env.ANIXART_LOGIN;
+const password = process.env.ANIXART_PASSWORD;
+
+if (!login || !password) {
+  throw new Error('Не заданы ANIXART_LOGIN и ANIXART_PASSWORD в GitHub Secrets');
+}
+
   console.log('Начинаю сбор данных AniXart...');
 
   let feedResult;
@@ -369,7 +375,7 @@ async function main() {
   let targetCheck;
 
   try {
-    feedResult = await collectFeed(client, channels);
+    lt  = await collectFeed(client, channels);
     refreshed = await refreshSubscribers(client, channels);
     targetCheck = await checkTargetArticle(client);
 
