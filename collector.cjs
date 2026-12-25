@@ -81,12 +81,7 @@ async function collectFeed(client, channels) {
     try {
       const response = await client.endpoints.feed.latestArticles(page);
 
-console.log('[ДИАГНОСТИКА] Тип ответа:', typeof response);
-console.log('[ДИАГНОСТИКА] Ключи ответа:', Object.keys(response || {}));
-console.log(
-  '[ДИАГНОСТИКА] Ответ API:',
-  JSON.stringify(response).slice(0, 5000)
-);
+const articles = await client.getLatestFeed(page);
 
 throw new Error('Диагностический запуск завершён.');
 
