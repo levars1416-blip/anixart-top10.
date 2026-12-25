@@ -474,15 +474,20 @@ async function checkTargetArticle(client, channels) {
 }        
   
 function renderPage(channels, state) {
-  const now = new Date();
   const all = Object.values(channels);
 
-  const active = all
-    .filter(channel => !channel.isDeleted && isActive(channel, now))
-    .sort((a, b) => b.subscribers - a.subscribers);
+  const ordinary = all
+    .filter(channel =>
+      channel.isBlog === false &&
+      !channel.isDeleted
+    )
+    .sort((a, b) =>
+      Number(b.subscribers || 0) -
+      Number(a.subscribers || 0)
+    );
 
-  const top = active.slice(0, 10);
-
+  const top = ordinary.slice(0, 10);
+  
   const rows = top.map((channel, index) => `
     <tr>
       <td class="rank">${index + 1}</td>
