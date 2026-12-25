@@ -1,12 +1,12 @@
 {
   "firstRunAt": "2026-12-25T18:27:37.579Z",
-  "lastRunAt": "2026-12-25T19:33:14.458Z",
+  "lastRunAt": "2026-12-25T19:43:38.606Z",
   "lastError": null,
-  "totalRuns": 6,
+  "totalRuns": 7,
   "targetArticleCheck": {
-    "checked": false,
-    "found": false,
-    "isOwnBlog": false,
-    "message": "Проверка записи не удалась: Cannot read properties of undefined (reading 'map')"
+    "checked": true,
+    "found": true,
+    "isOwnBlog": true,
+    "message": "Запись подтверждена как запись личного блога."
   }
 }
