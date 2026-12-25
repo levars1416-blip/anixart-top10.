@@ -472,7 +472,7 @@ async function checkTargetArticle(client, channels) {
     };
   }
 }        
-  
+
 function renderPage(channels, state) {
   const all = Object.values(channels);
 
@@ -487,7 +487,7 @@ function renderPage(channels, state) {
     );
 
   const top = ordinary.slice(0, 10);
-  
+
   const rows = top.map((channel, index) => `
     <tr>
       <td class="rank">${index + 1}</td>
@@ -497,8 +497,8 @@ function renderPage(channels, state) {
         </a>
         <div class="muted">ID: ${escapeHtml(channel.id)}</div>
       </td>
-      <td class="number">${Number(channel.subscribers).toLocaleString('ru-RU')}</td>
-      <td class="number">${Number(channel.articleCount).toLocaleString('ru-RU')}</td>
+      <td class="number">${Number(channel.subscribers || 0).toLocaleString('ru-RU')}</td>
+      <td class="number">${Number(channel.articleCount || 0).toLocaleString('ru-RU')}</td>
     </tr>
   `).join('');
 
@@ -520,7 +520,7 @@ function renderPage(channels, state) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#111111">
-<title>AniXart — ТОП-10 активных каналов</title>
+<title>AniXart — ТОП-10 каналов</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#101010;color:#f3f3f3;font-family:Arial,sans-serif}
@@ -556,7 +556,7 @@ footer{margin-top:25px;color:#777;font-size:12px;line-height:1.7}
 <body>
 <main>
   <h1>AniXart — ТОП-10</h1>
-  <div class="subtitle">Самые популярные активные каналы</div>
+  <div class="subtitle">Самые популярные каналы по числу подписчиков</div>
 
   <section class="stats">
     <div class="stat">
@@ -564,8 +564,8 @@ footer{margin-top:25px;color:#777;font-size:12px;line-height:1.7}
       <span>Каналов в рейтинге</span>
     </div>
     <div class="stat">
-      <strong>${active.length}</strong>
-      <span>Активных каналов</span>
+      <strong>${ordinary.length}</strong>
+      <span>Обычных каналов в базе</span>
     </div>
     <div class="stat">
       <strong>${all.length}</strong>
@@ -593,7 +593,7 @@ footer{margin-top:25px;color:#777;font-size:12px;line-height:1.7}
 
   <footer>
     Последнее обновление: ${escapeHtml(updated)}<br>
-    Активность: публикация за последние ${CONFIG.activeDays} дней.<br>
+    В рейтинге участвуют все найденные обычные каналы, независимо от даты последней публикации.<br>
     Данные собираются автоматически из публичной ленты AniXart.
   </footer>
 </main>
