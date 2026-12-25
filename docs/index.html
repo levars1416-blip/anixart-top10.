@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111111">
+<title>AniXart — ТОП-10 активных каналов</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101010;color:#f3f3f3;font-family:Arial,sans-serif}
+main{width:min(900px,94%);margin:40px auto}
+h1{font-size:clamp(25px,5vw,38px);margin:0 0 8px}
+.subtitle,.muted{color:#999}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:25px 0}
+.stat{background:#1b1b1b;border:1px solid #303030;border-radius:14px;padding:16px}
+.stat strong{display:block;font-size:25px;margin-bottom:5px}
+.stat span{font-size:13px;color:#999}
+.table-wrap{overflow-x:auto;background:#191919;border:1px solid #303030;border-radius:14px}
+table{width:100%;border-collapse:collapse;min-width:500px}
+th,td{text-align:left;padding:15px 12px;border-bottom:1px solid #303030}
+th{font-size:12px;color:#999;font-weight:normal}
+tr:last-child td{border-bottom:0}
+a{color:#fff;text-decoration:none}
+a:hover{color:#ff6b55}
+.rank{font-weight:bold;color:#ff705e;width:45px}
+.number{text-align:right;font-variant-numeric:tabular-nums}
+.muted{font-size:12px;margin-top:5px}
+.warning{color:#ff9b76}
+footer{margin-top:25px;color:#777;font-size:12px;line-height:1.7}
+@media(max-width:550px){
+ main{margin:25px auto}
+ .stats{gap:7px}
+ .stat{padding:12px 9px}
+ .stat strong{font-size:20px}
+ .stat span{font-size:11px}
+ th,td{padding:12px 9px}
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>AniXart — ТОП-10</h1>
+  <div class="subtitle">Самые популярные активные каналы</div>
+
+  <section class="stats">
+    <div class="stat">
+      <strong>0</strong>
+      <span>Каналов в рейтинге</span>
+    </div>
+    <div class="stat">
+      <strong>0</strong>
+      <span>Активных каналов</span>
+    </div>
+    <div class="stat">
+      <strong>0</strong>
+      <span>Всего найдено</span>
+    </div>
+  </section>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Место</th>
+          <th>Канал</th>
+          <th style="text-align:right">Подписчики</th>
+          <th style="text-align:right">Публикации</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td colspan="4">Пока нет данных. Дождитесь первого сбора.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="warning">Не удалось прочитать ни одной страницы ленты</p>
+
+  <footer>
+    Последнее обновление: 25 дек. 2026 г., 21:27<br>
+    Активность: публикация за последние 30 дней.<br>
+    Данные собираются автоматически из публичной ленты AniXart.
+  </footer>
+</main>
+</body>
+</html>
