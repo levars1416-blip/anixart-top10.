@@ -229,51 +229,147 @@ async function refreshSubscribers(client, channels) {
   return updated;
 }
 
-async function checkTargetArticle(client) {
+async function checkTargetArticle(client, channels) {
   try {
     const response = await client.endpoints.article.article(
       CONFIG.targetArticleId
     );
 
     if (response?.code !== 0 || !response.article) {
-      return {
-        checked: true,
-        found: false,
-        isOwnBlog: false,
-        message: `Статья не найдена. Код API: ${response?.code}`,
-      };
+      throw new Error('Не удалось получить исходную запись.');
     }
 
     const article = response.article;
     const channel = article.channel;
 
-    if (!channel) {
-      return {
-        checked: true,
-        found: true,
-        isOwnBlog: false,
-        message: 'Статья найдена, но данные её канала отсутствуют.',
-      };
+    if (
+      !channel ||
+      !channel.is_blog ||
+      Number(channel.blog_profile_id) !== CONFIG.targetProfileId
+    ) {
+      throw new Error('Запись не принадлежит указанному личному блогу.');
     }
 
-    const isOwnBlog =
-      Boolean(channel.is_blog) &&
-      Number(channel.blog_profile_id) === CONFIG.targetProfileId;
+    if (article.is_deleted) {
+      throw new Error('Запись удалена.');
+    }
+
+    const blocks = article.payload?.blocks;
+
+    if (!Array.isArray(blocks)) {
+      throw new Error('Не удалось прочитать блоки исходной записи.');
+    }
+
+    const now = new Date();
+
+    const top = Object.values(channels)
+      .filter(item => !item.isDeleted && isActive(item, now))
+      .sort((a, b) => b.subscribers - a.subscribers)
+      .slice(0, 10);
+
+    const lines = [
+      'ТОП-10 активных каналов AniXart',
+      `Обновлено: ${now.toLocaleString('ru-RU', {
+        timeZone: 'Europe/Moscow'
+      })}`,
+      '',
+      ...top.map((item, index) =>
+        `${index + 1}. ${item.title} — ${
+          Number(item.subscribers || 0).toLocaleString('ru-RU')
+        } подписчиков`
+      ),
+    ];
+
+    if (top.length === 0) {
+      lines.push('Пока нет активных каналов.');
+    }
+
+    const text = lines.join('\n');
+
+    const marker = 'ТОП-10 активных каналов AniXart\n';
+
+    const existingIndex = blocks.findIndex(block =>
+      block.type === 'paragraph' &&
+      String(block.data?.text || '').startsWith(marker)
+    );
+
+    const newBlock = {
+      id: existingIndex >= 0
+        ? blocks[existingIndex].id
+        : Math.random().toString(36).slice(2, 11),
+      type: 'paragraph',
+      name: 'paragraph',
+      data: {
+        text,
+        text_length: text.length,
+      },
+    };
+
+    const updatedBlocks = [...blocks];
+
+    if (existingIndex >= 0) {
+      updatedBlocks[existingIndex] = newBlock;
+    } else {
+      if (updatedBlocks.length >= 25) {
+        throw new Error(
+          'В записи уже 25 блоков. Нельзя безопасно добавить рейтинг.'
+        );
+      }
+
+      updatedBlocks.push(newBlock);
+    }
+
+    const editResult = await client.endpoints.article.edit(
+      CONFIG.targetArticleId,
+      {
+        is_signed: Boolean(article.is_signed),
+        repost_article_id: article.repost_article?.id ?? null,
+        payload: {
+          time: Date.now(),
+          version: article.payload.version || '2.29.0-rc.1',
+          blocks: updatedBlocks,
+          block_count: updatedBlocks.length,
+        },
+      }
+    );
+
+    if (editResult?.code !== 0) {
+      throw new Error(
+        `AniXart отклонил обновление. Код: ${editResult?.code}`
+      );
+    }
+
+    const verification = await client.endpoints.article.article(
+      CONFIG.targetArticleId
+    );
+
+    const savedBlocks = verification?.article?.payload?.blocks || [];
+
+    const saved = savedBlocks.some(block =>
+      block.type === 'paragraph' &&
+      String(block.data?.text || '').startsWith(marker)
+    );
+
+    if (!saved) {
+      throw new Error(
+        'Запрос принят, но обновлённый блок не найден при повторной проверке.'
+      );
+    }
 
     return {
       checked: true,
       found: true,
-      isOwnBlog,
-      message: isOwnBlog
-        ? 'Запись подтверждена как запись личного блога.'
-        : 'Запись найдена, но принадлежность личному блогу не подтверждена.',
+      isOwnBlog: true,
+      updated: true,
+      message: 'ТОП-10 успешно обновлён и проверен в личном блоге.',
     };
   } catch (error) {
     return {
       checked: false,
       found: false,
       isOwnBlog: false,
-      message: `Проверка записи не удалась: ${error.message}`,
+      updated: false,
+      message: `Обновление записи не удалось: ${error.message}`,
     };
   }
 }
@@ -450,7 +546,7 @@ if (!login || !password) {
 
     feedResult = await collectFeed(client, channels);
     refreshed = await refreshSubscribers(client, channels);
-    targetCheck = await checkTargetArticle(client);
+    targetCheck = await checkTargetArticle(client, channels);
 
     state.lastError = feedResult.errors.length
       ? feedResult.errors.join(' | ')
