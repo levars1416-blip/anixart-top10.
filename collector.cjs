@@ -374,8 +374,18 @@ if (!login || !password) {
   let refreshed = 0;
   let targetCheck;
 
-  try {
-    lt  = await collectFeed(client, channels);
+    try {
+    console.log('Выполняю вход в AniXart...');
+
+    const loginCode = await client.login(login, password);
+
+    if (loginCode !== DefaultResult.Ok) {
+      throw new Error(`Ошибка авторизации AniXart. Код: ${loginCode}`);
+    }
+
+    console.log('Авторизация AniXart успешна.');
+
+    feedResult = await collectFeed(client, channels);
     refreshed = await refreshSubscribers(client, channels);
     targetCheck = await checkTargetArticle(client);
 
