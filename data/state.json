@@ -1,12 +1,13 @@
 {
   "firstRunAt": "2026-12-25T18:27:37.579Z",
-  "lastRunAt": "2026-12-25T19:43:38.606Z",
+  "lastRunAt": "2026-12-25T19:51:22.152Z",
   "lastError": null,
-  "totalRuns": 7,
+  "totalRuns": 8,
   "targetArticleCheck": {
     "checked": true,
     "found": true,
     "isOwnBlog": true,
-    "message": "Запись подтверждена как запись личного блога."
+    "updated": true,
+    "message": "ТОП-10 успешно обновлён и проверен в личном блоге."
   }
 }
