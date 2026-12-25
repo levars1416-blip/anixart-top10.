@@ -1,17 +1,14 @@
 {
   "firstRunAt": "2026-12-25T18:27:37.579Z",
-  "lastRunAt": "2026-12-25T20:11:50.013Z",
+  "lastRunAt": "2026-12-25T20:18:48.552Z",
   "lastError": null,
-  "totalRuns": 9,
+  "totalRuns": 10,
   "targetArticleCheck": {
-    "checked": true,
-    "found": true,
+    "checked": false,
+    "found": false,
     "isOwnBlog": false,
     "updated": false,
     "targetArticleId": 381235,
-    "targetChannelId": 22147,
-    "targetChannelTitle": "Статистика Anixart",
-    "isBlog": false,
-    "message": "Публикация проверена. Это обычный канал, обновление пока не выполнялось."
+    "message": "Обновление публикации не удалось: AniXart принял запрос, но проверка блоков не пройдена."
   }
 }
