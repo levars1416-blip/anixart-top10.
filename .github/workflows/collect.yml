@@ -1,3 +1,4 @@
+
 name: AniXart Top 10 Collector
 
 on:
@@ -33,6 +34,9 @@ jobs:
           npm install --no-audit --no-fund --no-save anixapi@0.4.4
 
       - name: Collect channels
+        env:
+          ANIXART_LOGIN: ${{ secrets.ANIXART_LOGIN }}
+          ANIXART_PASSWORD: ${{ secrets.ANIXART_PASSWORD }}
         run: node collector.cjs
 
       - name: Save collected data
