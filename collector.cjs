@@ -6,7 +6,7 @@ const { Anixart, DefaultResult } = require('anixapi');
 
 const CONFIG = {
   feedPages: 5,
-  refreshSubscribersHours: 24,
+  refreshSubscribersHours: 0.083333,
   targetArticleId: 381235,
   targetChannelId: 22147,
 };
