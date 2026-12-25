@@ -115,33 +115,53 @@ function isActive(channel, now) {
 async function collectFeed(client, channels) {
   let articlesRead = 0;
   let pagesRead = 0;
+  let channelsUpdated = 0;
+  let blogsSkipped = 0;
   const errors = [];
 
   for (let page = 1; page <= CONFIG.feedPages; page++) {
     try {
+      const response = await client.endpoints.feed.latestArticles(page);
 
-const response = await client.endpoints.feed.latestArticles(page);
-
-if (response?.code !== 0 || !Array.isArray(response.content)) {
-  throw new Error(
-    `Некорректный ответ ленты: код ${response?.code}`
-  );
-}
-
-const articles = response.content;
-
-      if (!Array.isArray(articles)) {
-        throw new Error('AniXart вернул неожиданный формат ленты');
+      if (response?.code !== 0 || !Array.isArray(response.content)) {
+        throw new Error(
+          `Некорректный ответ ленты: код ${response?.code}`
+        );
       }
+
+      const articles = response.content;
 
       pagesRead++;
       articlesRead += articles.length;
 
       for (const article of articles) {
         const channel = article?.channel;
-        if (!channel || !Number.isFinite(Number(channel.id))) continue;
+
+        if (!channel || !Number.isFinite(Number(channel.id))) {
+          continue;
+        }
 
         const id = String(channel.id);
+        const blogValue = channel.is_blog ?? channel.isBlog;
+
+        // Блоги не должны попадать в базу.
+        if (blogValue === true) {
+          if (channels[id]) {
+            delete channels[id];
+          }
+
+          blogsSkipped++;
+          continue;
+        }
+
+        // Неизвестный тип канала не считаем обычным.
+        if (blogValue !== false) {
+          console.warn(
+            `Канал ${id}: тип неизвестен, пропускаем.`
+          );
+          continue;
+        }
+
         const old = channels[id] || {};
         const fresh = normalizeChannel(channel, article, old);
 
@@ -156,13 +176,20 @@ const articles = response.content;
         channels[id] = {
           ...old,
           ...fresh,
+          isBlog: false,
           lastSeenAt: new Date().toISOString(),
         };
+
+        channelsUpdated++;
       }
 
-      console.log(`Страница ${page}: получено ${articles.length} публикаций`);
+      console.log(
+        `Страница ${page}: получено ${articles.length} публикаций`
+      );
 
-      if (articles.length === 0) break;
+      if (articles.length === 0) {
+        break;
+      }
     } catch (error) {
       const message = `Страница ${page}: ${error.message}`;
       errors.push(message);
@@ -175,7 +202,16 @@ const articles = response.content;
     throw new Error('Не удалось прочитать ни одной страницы ленты');
   }
 
-  return { articlesRead, pagesRead, errors };
+  console.log(`Обновлено записей каналов: ${channelsUpdated}`);
+  console.log(`Пропущено публикаций блогов: ${blogsSkipped}`);
+
+  return {
+    articlesRead,
+    pagesRead,
+    channelsUpdated,
+    blogsSkipped,
+    errors,
+  };
 }
 
 
