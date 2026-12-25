@@ -83,8 +83,6 @@ async function collectFeed(client, channels) {
 
 const articles = await client.getLatestFeed(page);
 
-throw new Error('Диагностический запуск завершён.');
-
       if (!Array.isArray(articles)) {
         throw new Error('AniXart вернул неожиданный формат ленты');
       }
