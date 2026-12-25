@@ -82,14 +82,13 @@ async function collectFeed(client, channels) {
 
 const response = await client.endpoints.feed.latestArticles(page);
 
-console.log('[ЛЕНТА] Код ответа:', response?.code);
-console.log('[ЛЕНТА] Ключи:', Object.keys(response || {}));
-console.log(
-  '[ЛЕНТА] Данные:',
-  JSON.stringify(response).slice(0, 3500)
-);
+if (response?.code !== 0 || !Array.isArray(response.content)) {
+  throw new Error(
+    `Некорректный ответ ленты: код ${response?.code}`
+  );
+}
 
-throw new Error('Диагностика формата ленты завершена.');
+const articles = response.content;
 
       if (!Array.isArray(articles)) {
         throw new Error('AniXart вернул неожиданный формат ленты');
