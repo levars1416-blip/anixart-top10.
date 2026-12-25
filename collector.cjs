@@ -6,11 +6,8 @@ const { Anixart, DefaultResult } = require('anixapi');
 
 const CONFIG = {
   feedPages: 5,
-  activeDays: 30,
   refreshSubscribersHours: 24,
-  targetArticleId: 255786,
-  targetProfileId: 4362459,
-  targetProfileName: "Light'ny",
+  targetArticleId: 381235,
 };
 
 const ROOT = process.cwd();
@@ -335,33 +332,50 @@ async function checkTargetArticle(client, channels) {
 
     if (editResult?.code !== 0) {
       throw new Error(
-        `AniXart отклонил обновление. Код: ${editResult?.code}`
-      );
-    }
 
-    const verification = await client.endpoints.article.article(
+        async function checkTargetArticle(client, channels) {
+  try {
+    const response = await client.endpoints.article.article(
       CONFIG.targetArticleId
     );
 
-    const savedBlocks = verification?.article?.payload?.blocks || [];
+    if (response?.code !== 0 || !response.article) {
+      throw new Error('Не удалось получить новую публикацию.');
+    }
 
-    const saved = savedBlocks.some(block =>
-      block.type === 'paragraph' &&
-      String(block.data?.text || '').startsWith(marker)
-    );
+    const article = response.article;
+    const channel = article.channel;
 
-    if (!saved) {
+    if (!channel) {
+      throw new Error('У публикации не найден канал.');
+    }
+
+    const isBlog = channel.is_blog ?? channel.isBlog;
+
+    if (isBlog === true) {
+      throw new Error('Эта публикация принадлежит личному блогу.');
+    }
+
+    if (isBlog !== false) {
       throw new Error(
-        'Запрос принят, но обновлённый блок не найден при повторной проверке.'
+        'AniXart не сообщил тип канала. Безопасное обновление отменено.'
       );
+    }
+
+    if (article.is_deleted) {
+      throw new Error('Публикация удалена.');
     }
 
     return {
       checked: true,
       found: true,
-      isOwnBlog: true,
-      updated: true,
-      message: 'ТОП-10 успешно обновлён и проверен в личном блоге.',
+      isOwnBlog: false,
+      updated: false,
+      targetArticleId: CONFIG.targetArticleId,
+      targetChannelId: Number(channel.id),
+      targetChannelTitle: String(channel.title || 'Без названия'),
+      isBlog: false,
+      message: 'Публикация проверена. Это обычный канал, обновление пока не выполнялось.',
     };
   } catch (error) {
     return {
@@ -369,7 +383,7 @@ async function checkTargetArticle(client, channels) {
       found: false,
       isOwnBlog: false,
       updated: false,
-      message: `Обновление записи не удалось: ${error.message}`,
+      message: `Проверка новой публикации не удалась: ${error.message}`,
     };
   }
 }
