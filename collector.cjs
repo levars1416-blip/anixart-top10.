@@ -230,10 +230,7 @@ async function refreshSubscribers(client, channels) {
 }
 
 async function checkTargetArticle(client) {
-
-  async function checkTargetArticle(client) {
   try {
-    // Получаем исходный ответ API, не создавая объект Article.
     const response = await client.endpoints.article.article(
       CONFIG.targetArticleId
     );
