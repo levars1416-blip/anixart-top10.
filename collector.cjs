@@ -230,22 +230,38 @@ async function refreshSubscribers(client, channels) {
 }
 
 async function checkTargetArticle(client) {
-  try {
-    const article = await client.getArticleById(CONFIG.targetArticleId);
 
-    if (!article) {
+  async function checkTargetArticle(client) {
+  try {
+    // Получаем исходный ответ API, не создавая объект Article.
+    const response = await client.endpoints.article.article(
+      CONFIG.targetArticleId
+    );
+
+    if (response?.code !== 0 || !response.article) {
       return {
         checked: true,
         found: false,
         isOwnBlog: false,
-        message: 'Запись не найдена или недоступна через API.',
+        message: `Статья не найдена. Код API: ${response?.code}`,
       };
     }
 
+    const article = response.article;
     const channel = article.channel;
+
+    if (!channel) {
+      return {
+        checked: true,
+        found: true,
+        isOwnBlog: false,
+        message: 'Статья найдена, но данные её канала отсутствуют.',
+      };
+    }
+
     const isOwnBlog =
-      Boolean(channel?.isBlog) &&
-      Number(channel?.blogProfileId) === CONFIG.targetProfileId;
+      Boolean(channel.is_blog) &&
+      Number(channel.blog_profile_id) === CONFIG.targetProfileId;
 
     return {
       checked: true,
@@ -264,7 +280,7 @@ async function checkTargetArticle(client) {
     };
   }
 }
-
+  
 function renderPage(channels, state) {
   const now = new Date();
   const all = Object.values(channels);
