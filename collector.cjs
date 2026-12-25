@@ -39,7 +39,25 @@ function writeJson(file, value) {
 }
 
 function validDate(value) {
-  const date = value instanceof Date ? value : new Date(value);
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+
+  let normalized = value;
+
+  if (typeof normalized === 'string' && /^\d+$/.test(normalized)) {
+    normalized = Number(normalized);
+  }
+
+  if (typeof normalized === 'number') {
+    // AniXart может возвращать Unix-время в секундах.
+    if (Math.abs(normalized) < 1e12) {
+      normalized *= 1000;
+    }
+  }
+
+  const date = new Date(normalized);
+
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
