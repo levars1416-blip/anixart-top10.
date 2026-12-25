@@ -3,7 +3,7 @@ name: AniXart Top 10 Collector
 
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
