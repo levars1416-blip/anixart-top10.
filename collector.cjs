@@ -79,7 +79,16 @@ async function collectFeed(client, channels) {
 
   for (let page = 1; page <= CONFIG.feedPages; page++) {
     try {
-      const articles = await client.getLatestFeed(page);
+      const response = await client.endpoints.feed.latestArticles(page);
+
+console.log('[ДИАГНОСТИКА] Тип ответа:', typeof response);
+console.log('[ДИАГНОСТИКА] Ключи ответа:', Object.keys(response || {}));
+console.log(
+  '[ДИАГНОСТИКА] Ответ API:',
+  JSON.stringify(response).slice(0, 5000)
+);
+
+throw new Error('Диагностический запуск завершён.');
 
       if (!Array.isArray(articles)) {
         throw new Error('AniXart вернул неожиданный формат ленты');
