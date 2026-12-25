@@ -44,21 +44,45 @@ function validDate(value) {
 }
 
 function normalizeChannel(channel, article, old = {}) {
-  const articleDate = validDate(article?.creationDate) || new Date();
-  const subscriberCount = Number(channel?.subscriberCount);
+  const rawDate = article?.creation_date ?? article?.creationDate;
+  const articleDate = validDate(rawDate);
+
+  const subscriberCount = Number(
+    channel?.subscriber_count ?? channel?.subscriberCount
+  );
+
+  const channelId = Number(channel?.id);
 
   return {
-    id: Number(channel.id),
-    title: String(channel.title || old.title || `Канал ${channel.id}`),
+    id: channelId,
+    title: String(
+      channel?.title || old.title || `Канал ${channelId}`
+    ),
     subscribers: Number.isFinite(subscriberCount)
       ? subscriberCount
       : Number(old.subscribers || 0),
-    isBlog: Boolean(channel.isBlog),
-    isDeleted: Boolean(channel.isDeleted),
-    blogProfileId: Number(channel.blogProfileId || 0),
-    articleCount: Number(channel.articleCount || old.articleCount || 0),
-    channelUrl: `https://anixart-app.com/channel/${channel.id}`,
-    lastArticleAt: articleDate.toISOString(),
+
+    isBlog: Boolean(channel?.is_blog ?? channel?.isBlog),
+    isDeleted: Boolean(channel?.is_deleted ?? channel?.isDeleted),
+
+    blogProfileId: Number(
+      channel?.blog_profile_id ?? channel?.blogProfileId ?? 0
+    ),
+
+    articleCount: Number(
+      channel?.article_count ??
+      channel?.articleCount ??
+      old.articleCount ??
+      0
+    ),
+
+    channelUrl: `https://anixart-app.com/channel/${channelId}`,
+
+    // Не подменяем неизвестную дату текущим временем.
+    lastArticleAt: articleDate
+      ? articleDate.toISOString()
+      : old.lastArticleAt || null,
+
     lastSeenAt: new Date().toISOString(),
     subscriberCheckedAt: old.subscriberCheckedAt || null,
   };
