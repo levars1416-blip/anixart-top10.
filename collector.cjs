@@ -6,7 +6,9 @@ const { Anixart, DefaultResult } = require('anixapi');
 
 const CONFIG = {
   feedPages: 5,
-  refreshSubscribersHours: 0.083333,
+  refreshSubscribersHours: 0.083333, // примерно 5 минут
+  subscribersPerRun: 10,
+  processedArticleLimit: 10000,
   targetArticleId: 381235,
   targetChannelId: 22147,
 };
@@ -37,9 +39,7 @@ function writeJson(file, value) {
 }
 
 function validDate(value) {
-  if (value === null || value === undefined || value === '') {
-    return null;
-  }
+  if (value === null || value === undefined || value === '') return null;
 
   let normalized = value;
 
@@ -47,149 +47,130 @@ function validDate(value) {
     normalized = Number(normalized);
   }
 
-  if (typeof normalized === 'number') {
-    // AniXart может возвращать Unix-время в секундах.
-    if (Math.abs(normalized) < 1e12) {
-      normalized *= 1000;
-    }
+  if (typeof normalized === 'number' && Math.abs(normalized) < 1e12) {
+    normalized *= 1000;
   }
 
   const date = new Date(normalized);
-
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function normalizeChannel(channel, article, old = {}) {
   const rawDate = article?.creation_date ?? article?.creationDate;
   const articleDate = validDate(rawDate);
-
-  const subscriberCount = Number(
-    channel?.subscriber_count ?? channel?.subscriberCount
-  );
-
+  const countValue = channel?.subscriber_count ?? channel?.subscriberCount;
+  const subscriberCount = Number(countValue);
   const channelId = Number(channel?.id);
 
   return {
     id: channelId,
-    title: String(
-      channel?.title || old.title || `Канал ${channelId}`
-    ),
-    subscribers: Number.isFinite(subscriberCount)
+    title: String(channel?.title || old.title || `Канал ${channelId}`),
+    subscribers: Number.isFinite(subscriberCount) && subscriberCount >= 0
       ? subscriberCount
       : Number(old.subscribers || 0),
-
-    isBlog: Boolean(channel?.is_blog ?? channel?.isBlog),
-    isDeleted: Boolean(channel?.is_deleted ?? channel?.isDeleted),
-
+    isBlog: false,
+    isDeleted: (channel?.is_deleted ?? channel?.isDeleted) === true,
     blogProfileId: Number(
       channel?.blog_profile_id ?? channel?.blogProfileId ?? 0
     ),
-
     articleCount: Number(
       channel?.article_count ??
       channel?.articleCount ??
       old.articleCount ??
       0
     ),
-
     channelUrl: `https://anixart-app.com/channel/${channelId}`,
-
-    // Не подменяем неизвестную дату текущим временем.
     lastArticleAt: articleDate
       ? articleDate.toISOString()
       : old.lastArticleAt || null,
-
     lastSeenAt: new Date().toISOString(),
     subscriberCheckedAt: old.subscriberCheckedAt || null,
   };
 }
 
-function isActive(channel, now) {
-  const date = validDate(channel.lastArticleAt);
-  if (!date) return false;
-
-  const age = now - date.getTime();
-  return age >= 0 && age <= CONFIG.activeDays * 24 * 60 * 60 * 1000;
-}
-
-async function collectFeed(client, channels) {
+async function collectFeed(client, channels, state) {
   let articlesRead = 0;
   let pagesRead = 0;
+  let newArticles = 0;
   let channelsUpdated = 0;
   let blogsSkipped = 0;
   const errors = [];
+
+  const processed = new Set(
+    Array.isArray(state.processedArticleIds)
+      ? state.processedArticleIds.map(String)
+      : []
+  );
+
+  const newlyProcessed = [];
 
   for (let page = 1; page <= CONFIG.feedPages; page++) {
     try {
       const response = await client.endpoints.feed.latestArticles(page);
 
       if (response?.code !== 0 || !Array.isArray(response.content)) {
-        throw new Error(
-          `Некорректный ответ ленты: код ${response?.code}`
-        );
+        throw new Error(`Некорректный ответ ленты: код ${response?.code}`);
       }
 
       const articles = response.content;
-
       pagesRead++;
       articlesRead += articles.length;
 
       for (const article of articles) {
         const channel = article?.channel;
+        const articleId = article?.id;
 
-        if (!channel || !Number.isFinite(Number(channel.id))) {
-          continue;
-        }
+        if (!channel || !Number.isFinite(Number(channel.id))) continue;
 
-        const id = String(channel.id);
+        const channelId = String(channel.id);
         const blogValue = channel.is_blog ?? channel.isBlog;
 
-        // Блоги не должны попадать в базу.
         if (blogValue === true) {
-          if (channels[id]) {
-            delete channels[id];
-          }
-
+          delete channels[channelId];
           blogsSkipped++;
           continue;
         }
 
-        // Неизвестный тип канала не считаем обычным.
         if (blogValue !== false) {
-          console.warn(
-            `Канал ${id}: тип неизвестен, пропускаем.`
-          );
+          console.warn(`Канал ${channelId}: тип неизвестен, пропускаем.`);
           continue;
         }
 
-        const old = channels[id] || {};
+        if (articleId === null || articleId === undefined) {
+          console.warn(`У публикации канала ${channelId} отсутствует ID.`);
+          continue;
+        }
+
+        const id = String(articleId);
+
+        // Уже обработанные публикации не запускают повторную обработку.
+        if (processed.has(id)) continue;
+
+        const old = channels[channelId] || {};
         const fresh = normalizeChannel(channel, article, old);
 
         const oldDate = validDate(old.lastArticleAt);
         const newDate = validDate(fresh.lastArticleAt);
 
-        // Не заменяем более свежую публикацию старой.
         if (oldDate && newDate && oldDate > newDate) {
           fresh.lastArticleAt = old.lastArticleAt;
         }
 
-        channels[id] = {
+        channels[channelId] = {
           ...old,
           ...fresh,
           isBlog: false,
           lastSeenAt: new Date().toISOString(),
         };
 
+        processed.add(id);
+        newlyProcessed.push(id);
+        newArticles++;
         channelsUpdated++;
       }
 
-      console.log(
-        `Страница ${page}: получено ${articles.length} публикаций`
-      );
-
-      if (articles.length === 0) {
-        break;
-      }
+      console.log(`Страница ${page}: получено ${articles.length} публикаций`);
+      if (articles.length === 0) break;
     } catch (error) {
       const message = `Страница ${page}: ${error.message}`;
       errors.push(message);
@@ -202,65 +183,63 @@ async function collectFeed(client, channels) {
     throw new Error('Не удалось прочитать ни одной страницы ленты');
   }
 
-  console.log(`Обновлено записей каналов: ${channelsUpdated}`);
+  // Храним ограниченную историю ID, чтобы state.json не рос бесконечно.
+  const allIds = [
+    ...newlyProcessed,
+    ...(Array.isArray(state.processedArticleIds)
+      ? state.processedArticleIds.map(String)
+      : []),
+  ];
+  state.processedArticleIds = [...new Set(allIds)]
+    .slice(0, CONFIG.processedArticleLimit);
+
+  console.log(`Новых публикаций обработано: ${newArticles}`);
+  console.log(`Обновлено записей каналов по новым публикациям: ${channelsUpdated}`);
   console.log(`Пропущено публикаций блогов: ${blogsSkipped}`);
 
   return {
     articlesRead,
     pagesRead,
+    newArticles,
     channelsUpdated,
     blogsSkipped,
     errors,
   };
 }
 
-
 async function refreshSubscribers(client, channels) {
   const now = Date.now();
-  const interval =
-    CONFIG.refreshSubscribersHours * 60 * 60 * 1000;
+  const interval = CONFIG.refreshSubscribersHours * 60 * 60 * 1000;
 
   const candidates = Object.values(channels)
     .filter(channel => {
-      if (channel.isBlog !== false || channel.isDeleted) {
-        return false;
-      }
-
+      if (channel.isDeleted === true || channel.isBlog === true) return false;
       const checked = validDate(channel.subscriberCheckedAt);
-
       return !checked || now - checked.getTime() >= interval;
     })
     .sort((a, b) => {
-      const aDate =
-        validDate(a.subscriberCheckedAt)?.getTime() || 0;
-      const bDate =
-        validDate(b.subscriberCheckedAt)?.getTime() || 0;
-
+      const aDate = validDate(a.subscriberCheckedAt)?.getTime() || 0;
+      const bDate = validDate(b.subscriberCheckedAt)?.getTime() || 0;
       return aDate - bDate;
     })
-    .slice(0, 10);
+    .slice(0, CONFIG.subscribersPerRun);
 
   let updated = 0;
 
   for (const old of candidates) {
     try {
-      const response = await client.endpoints.channel.channel(
-        Number(old.id)
-      );
+      const response = await client.endpoints.channel.channel(Number(old.id));
 
       if (response?.code !== 0 || !response.channel) {
-        throw new Error(
-          `API не вернул канал. Код: ${response?.code}`
-        );
+        throw new Error(`API не вернул канал. Код: ${response?.code}`);
       }
 
       const channel = response.channel;
       const blogValue = channel.is_blog ?? channel.isBlog;
 
-      // Блоги удаляем из базы полностью.
       if (blogValue === true) {
         delete channels[String(old.id)];
-        console.log(`Канал ${old.id}: обнаружен блог, исключён из базы.`);
+        console.log(`Канал ${old.id}: обнаружен блог, удалён из базы.`);
         updated++;
         continue;
       }
@@ -269,31 +248,22 @@ async function refreshSubscribers(client, channels) {
         throw new Error('Не удалось определить тип канала.');
       }
 
-      const countValue =
-        channel.subscriber_count ?? channel.subscriberCount;
+      const countValue = channel.subscriber_count ?? channel.subscriberCount;
 
-      if (
-        countValue === undefined ||
-        countValue === null ||
-        countValue === ''
-      ) {
+      if (countValue === undefined || countValue === null || countValue === '') {
         throw new Error('API не вернул число подписчиков.');
       }
 
       const count = Number(countValue);
-
       if (!Number.isFinite(count) || count < 0) {
-        throw new Error(
-          `Некорректное число подписчиков: ${countValue}`
-        );
+        throw new Error(`Некорректное число подписчиков: ${countValue}`);
       }
 
-      const deletedValue =
-        channel.is_deleted ?? channel.isDeleted;
+      const deletedValue = channel.is_deleted ?? channel.isDeleted;
 
       channels[String(old.id)] = {
         ...old,
-        title: String(channel.title || old.title),
+        title: String(channel.title || old.title || `Канал ${old.id}`),
         subscribers: count,
         isBlog: false,
         isDeleted: deletedValue === true,
@@ -303,30 +273,25 @@ async function refreshSubscribers(client, channels) {
           old.articleCount ??
           0
         ),
+        channelUrl: `https://anixart-app.com/channel/${old.id}`,
         subscriberCheckedAt: new Date().toISOString(),
       };
 
       updated++;
-
       console.log(
         `Канал ${old.id}: подписчиков ${count.toLocaleString('ru-RU')}`
       );
     } catch (error) {
-      console.warn(
-        `Не удалось обновить канал ${old.id}: ${error.message}`
-      );
+      console.warn(`Не удалось обновить канал ${old.id}: ${error.message}`);
     }
   }
 
   return updated;
 }
 
-
 async function checkTargetArticle(client, channels) {
   try {
-    const response = await client.endpoints.article.article(
-      CONFIG.targetArticleId
-    );
+    const response = await client.endpoints.article.article(CONFIG.targetArticleId);
 
     if (response?.code !== 0 || !response.article) {
       throw new Error('Не удалось получить публикацию.');
@@ -335,42 +300,30 @@ async function checkTargetArticle(client, channels) {
     const article = response.article;
     const channel = article.channel;
 
-    if (!channel) {
-      throw new Error('У публикации не найден канал.');
-    }
-
+    if (!channel) throw new Error('У публикации не найден канал.');
     if (Number(channel.id) !== CONFIG.targetChannelId) {
       throw new Error('ID канала не совпадает. Обновление отменено.');
     }
 
-    const isBlog = channel.is_blog ?? channel.isBlog;
-
-    if (isBlog !== false) {
+    const blogValue = channel.is_blog ?? channel.isBlog;
+    if (blogValue !== false) {
       throw new Error('Это не подтверждённый обычный канал.');
     }
 
-    if (article.is_deleted || article.isDeleted) {
+    if (article.is_deleted === true || article.isDeleted === true) {
       throw new Error('Публикация удалена.');
     }
 
     const blocks = article.payload?.blocks;
-
     if (!Array.isArray(blocks)) {
       throw new Error('Не удалось прочитать блоки публикации.');
     }
 
     const now = new Date();
 
-    // Только обычные каналы. Неактивные тоже учитываются.
     const top = Object.values(channels)
-      .filter(item =>
-        item.isBlog === false &&
-        !item.isDeleted
-      )
-      .sort((a, b) =>
-        Number(b.subscribers || 0) -
-        Number(a.subscribers || 0)
-      )
+      .filter(item => item.isBlog === false && item.isDeleted !== true)
+      .sort((a, b) => Number(b.subscribers || 0) - Number(a.subscribers || 0))
       .slice(0, 10);
 
     const dateText = now.toLocaleString('ru-RU', {
@@ -399,7 +352,6 @@ async function checkTargetArticle(client, channels) {
       ...top.map((item, index) => {
         const medals = ['🥇', '🥈', '🥉'];
         const medal = medals[index] || '🏅';
-
         const text =
           `${medal} ${index + 1}. ${item.title} — ` +
           `${Number(item.subscribers || 0).toLocaleString('ru-RU')} подписчиков`;
@@ -408,31 +360,18 @@ async function checkTargetArticle(client, channels) {
           id: `t10r${String(index + 2).padStart(5, '0')}`,
           type: 'paragraph',
           name: 'paragraph',
-          data: {
-            text,
-            text_length: text.length,
-          },
+          data: { text, text_length: text.length },
         };
       }),
     ];
 
-    // Удаляем только блоки, созданные нашим рейтингом.
-    const isRatingBlock = id =>
-      /^t10[hr]\d{5}$/.test(String(id || ''));
-
-    const preservedBlocks = blocks.filter(
-      block => !isRatingBlock(block?.id)
-    );
-
-    const updatedBlocks = [
-      ...preservedBlocks,
-      ...generatedBlocks,
-    ];
+    const isRatingBlock = id => /^t10[hr]\d{5}$/.test(String(id || ''));
+    const preservedBlocks = blocks.filter(block => !isRatingBlock(block?.id));
+    const updatedBlocks = [...preservedBlocks, ...generatedBlocks];
 
     if (updatedBlocks.length > 25) {
       throw new Error(
-        `Превышен лимит блоков AniXart: ${updatedBlocks.length} из 25. ` +
-        'Исходное содержимое не изменено.'
+        `Превышен лимит блоков AniXart: ${updatedBlocks.length} из 25. Исходное содержимое не изменено.`
       );
     }
 
@@ -451,16 +390,10 @@ async function checkTargetArticle(client, channels) {
     );
 
     if (editResult?.code !== 0) {
-      throw new Error(
-        `AniXart отклонил обновление. Код: ${editResult?.code}`
-      );
+      throw new Error(`AniXart отклонил обновление. Код: ${editResult?.code}`);
     }
 
-    // Повторно читаем публикацию и проверяем сохранение.
-    const verification = await client.endpoints.article.article(
-      CONFIG.targetArticleId
-    );
-
+    const verification = await client.endpoints.article.article(CONFIG.targetArticleId);
     const savedArticle = verification?.article;
 
     if (
@@ -472,24 +405,16 @@ async function checkTargetArticle(client, channels) {
     }
 
     const savedBlocks = savedArticle.payload?.blocks || [];
-    const savedIds = new Set(
-      savedBlocks.map(block => String(block.id))
-    );
-
-    const allSaved = generatedBlocks.every(
-      block => savedIds.has(block.id)
-    );
+    const savedIds = new Set(savedBlocks.map(block => String(block.id)));
+    const allSaved = generatedBlocks.every(block => savedIds.has(block.id));
 
     if (!allSaved) {
-      throw new Error(
-        'AniXart принял запрос, но проверка блоков не пройдена.'
-      );
+      throw new Error('AniXart принял запрос, но проверка блоков не пройдена.');
     }
 
     return {
       checked: true,
       found: true,
-      isOwnBlog: false,
       updated: true,
       targetArticleId: CONFIG.targetArticleId,
       targetChannelId: CONFIG.targetChannelId,
@@ -501,26 +426,30 @@ async function checkTargetArticle(client, channels) {
     return {
       checked: false,
       found: false,
-      isOwnBlog: false,
       updated: false,
       targetArticleId: CONFIG.targetArticleId,
+      targetChannelId: CONFIG.targetChannelId,
       message: `Обновление публикации не удалось: ${error.message}`,
     };
   }
-}        
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[char]);
+}
 
 function renderPage(channels, state) {
   const all = Object.values(channels);
 
   const ordinary = all
-    .filter(channel =>
-      channel.isBlog === false &&
-      !channel.isDeleted
-    )
-    .sort((a, b) =>
-      Number(b.subscribers || 0) -
-      Number(a.subscribers || 0)
-    );
+    .filter(channel => channel.isBlog === false && channel.isDeleted !== true)
+    .sort((a, b) => Number(b.subscribers || 0) - Number(a.subscribers || 0));
 
   const top = ordinary.slice(0, 10);
 
@@ -630,21 +559,12 @@ footer{margin-top:25px;color:#777;font-size:12px;line-height:1.7}
   <footer>
     Последнее обновление: ${escapeHtml(updated)}<br>
     В рейтинге участвуют все найденные обычные каналы, независимо от даты последней публикации.<br>
+    Подписчики проверяются партиями при каждом запуске сборщика.<br>
     Данные собираются автоматически из публичной ленты AniXart.
   </footer>
 </main>
 </body>
 </html>`;
-}
-
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[char]);
 }
 
 async function main() {
@@ -656,16 +576,28 @@ async function main() {
     lastRunAt: null,
     lastError: null,
     totalRuns: 0,
+    processedArticleIds: [],
   });
 
+  if (!Array.isArray(state.processedArticleIds)) {
+    state.processedArticleIds = [];
+  }
+
+  // Удаляем блоги, которые могли попасть в базу в старых запусках.
+  for (const [id, channel] of Object.entries(channels)) {
+    if (channel?.isBlog === true) {
+      delete channels[id];
+      console.log(`Старая запись блога ${id} удалена из базы.`);
+    }
+  }
+
   const client = new Anixart();
-
   const login = process.env.ANIXART_LOGIN;
-const password = process.env.ANIXART_PASSWORD;
+  const password = process.env.ANIXART_PASSWORD;
 
-if (!login || !password) {
-  throw new Error('Не заданы ANIXART_LOGIN и ANIXART_PASSWORD в GitHub Secrets');
-}
+  if (!login || !password) {
+    throw new Error('Не заданы ANIXART_LOGIN и ANIXART_PASSWORD в GitHub Secrets');
+  }
 
   console.log('Начинаю сбор данных AniXart...');
 
@@ -673,9 +605,8 @@ if (!login || !password) {
   let refreshed = 0;
   let targetCheck;
 
-    try {
+  try {
     console.log('Выполняю вход в AniXart...');
-
     const loginCode = await client.login(login, password);
 
     if (loginCode !== DefaultResult.Ok) {
@@ -684,8 +615,10 @@ if (!login || !password) {
 
     console.log('Авторизация AniXart успешна.');
 
-    feedResult = await collectFeed(client, channels);
+    feedResult = await collectFeed(client, channels, state);
     refreshed = await refreshSubscribers(client, channels);
+
+    // Пересчитываем и публикуем рейтинг после каждого успешного сбора.
     targetCheck = await checkTargetArticle(client, channels);
 
     state.lastError = feedResult.errors.length
@@ -699,24 +632,22 @@ if (!login || !password) {
     state.lastRunAt = new Date().toISOString();
     state.totalRuns = Number(state.totalRuns || 0) + 1;
 
-    if (targetCheck) {
-      state.targetArticleCheck = targetCheck;
-    }
+    if (targetCheck) state.targetArticleCheck = targetCheck;
 
     writeJson(CHANNELS_FILE, channels);
     writeJson(STATE_FILE, state);
 
     const html = renderPage(channels, state);
     fs.writeFileSync(path.join(DOCS_DIR, 'index.html'), html, 'utf8');
-
     writeJson(path.join(DOCS_DIR, 'channels.json'), channels);
     writeJson(path.join(DOCS_DIR, 'status.json'), state);
   }
 
   console.log('Сбор завершён.');
   console.log(`Прочитано публикаций: ${feedResult.articlesRead}`);
+  console.log(`Новых публикаций: ${feedResult.newArticles}`);
   console.log(`Обработано страниц: ${feedResult.pagesRead}`);
-  console.log(`Обновлено каналов: ${refreshed}`);
+  console.log(`Проверено каналов по подписчикам: ${refreshed}`);
   console.log(`Всего каналов в базе: ${Object.keys(channels).length}`);
   console.log(`Проверка записи ${CONFIG.targetArticleId}: ${
     targetCheck?.message || 'не выполнена'
