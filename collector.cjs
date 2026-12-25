@@ -181,43 +181,57 @@ const articles = response.content;
 
 async function refreshSubscribers(client, channels) {
   const now = Date.now();
-  const interval = CONFIG.refreshSubscribersHours * 60 * 60 * 1000;
-  const diagnosticId = '1492';
+  const interval =
+    CONFIG.refreshSubscribersHours * 60 * 60 * 1000;
 
   const candidates = Object.values(channels)
     .filter(channel => {
-      if (channel.isDeleted) return false;
-
-      // Канал АниЛибрии проверяем принудительно.
-      if (String(channel.id) === diagnosticId) return true;
+      if (channel.isBlog !== false || channel.isDeleted) {
+        return false;
+      }
 
       const checked = validDate(channel.subscriberCheckedAt);
+
       return !checked || now - checked.getTime() >= interval;
     })
     .sort((a, b) => {
-      if (String(a.id) === diagnosticId) return -1;
-      if (String(b.id) === diagnosticId) return 1;
+      const aDate =
+        validDate(a.subscriberCheckedAt)?.getTime() || 0;
+      const bDate =
+        validDate(b.subscriberCheckedAt)?.getTime() || 0;
 
-      const aDate = validDate(a.subscriberCheckedAt)?.getTime() || 0;
-      const bDate = validDate(b.subscriberCheckedAt)?.getTime() || 0;
       return aDate - bDate;
     })
-    .slice(0, 25);
+    .slice(0, 10);
 
   let updated = 0;
 
   for (const old of candidates) {
     try {
-      // Получаем исходный ответ API, без преобразования библиотеки.
       const response = await client.endpoints.channel.channel(
         Number(old.id)
       );
 
       if (response?.code !== 0 || !response.channel) {
-        throw new Error(`API не вернул канал. Код: ${response?.code}`);
+        throw new Error(
+          `API не вернул канал. Код: ${response?.code}`
+        );
       }
 
       const channel = response.channel;
+      const blogValue = channel.is_blog ?? channel.isBlog;
+
+      // Блоги удаляем из базы полностью.
+      if (blogValue === true) {
+        delete channels[String(old.id)];
+        console.log(`Канал ${old.id}: обнаружен блог, исключён из базы.`);
+        updated++;
+        continue;
+      }
+
+      if (blogValue !== false) {
+        throw new Error('Не удалось определить тип канала.');
+      }
 
       const countValue =
         channel.subscriber_count ?? channel.subscriberCount;
@@ -233,50 +247,20 @@ async function refreshSubscribers(client, channels) {
       const count = Number(countValue);
 
       if (!Number.isFinite(count) || count < 0) {
-        throw new Error(`Некорректное число подписчиков: ${countValue}`);
-      }
-
-      if (String(old.id) === diagnosticId) {
-        console.log(
-          'ДИАГНОСТИКА АНИЛИБРИИ:',
-          JSON.stringify({
-            id: channel.id,
-            title: channel.title,
-            subscriber_count: channel.subscriber_count,
-            subscriberCount: channel.subscriberCount,
-            fields: Object.keys(channel),
-          })
+        throw new Error(
+          `Некорректное число подписчиков: ${countValue}`
         );
       }
 
-      // Не затираем известное ненулевое значение подозрительным нулём.
-      if (count === 0 && Number(old.subscribers) > 0) {
-        console.warn(
-          `Канал ${old.id}: API вернул 0 вместо ` +
-          `${old.subscribers}. Старое значение сохранено.`
-        );
-        continue;
-      }
-
-      const blogValue = channel.is_blog ?? channel.isBlog;
-      const deletedValue = channel.is_deleted ?? channel.isDeleted;
+      const deletedValue =
+        channel.is_deleted ?? channel.isDeleted;
 
       channels[String(old.id)] = {
         ...old,
         title: String(channel.title || old.title),
         subscribers: count,
-        isBlog: typeof blogValue === 'boolean'
-          ? blogValue
-          : old.isBlog,
-        isDeleted: typeof deletedValue === 'boolean'
-          ? deletedValue
-          : old.isDeleted,
-        blogProfileId: Number(
-          channel.blog_profile_id ??
-          channel.blogProfileId ??
-          old.blogProfileId ??
-          0
-        ),
+        isBlog: false,
+        isDeleted: deletedValue === true,
         articleCount: Number(
           channel.article_count ??
           channel.articleCount ??
@@ -287,6 +271,7 @@ async function refreshSubscribers(client, channels) {
       };
 
       updated++;
+
       console.log(
         `Канал ${old.id}: подписчиков ${count.toLocaleString('ru-RU')}`
       );
@@ -299,6 +284,7 @@ async function refreshSubscribers(client, channels) {
 
   return updated;
 }
+
 
 async function checkTargetArticle(client, channels) {
   try {
