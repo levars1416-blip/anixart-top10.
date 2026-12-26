@@ -1,11 +1,12 @@
+
 'use strict';
 
 const { Anixart, DefaultResult } = require('anixapi');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-const MAX_PAGE = 300;
-const PAGE_SIZE = 25;
+const SORT_VALUES = [0, 1, 2, 3, 4, 5];
+const PAGES_TO_CHECK = 4;
 const DELAY_MS = 250;
 
 async function main() {
@@ -19,7 +20,6 @@ async function main() {
   const client = new Anixart();
 
   console.log('Вход в AniXart...');
-
   const loginCode = await client.login(login, password);
 
   if (loginCode !== DefaultResult.Ok) {
@@ -27,113 +27,104 @@ async function main() {
   }
 
   console.log('Авторизация успешна.');
-  console.log('Начинаем сканирование обычных каналов.');
-  console.log(`Диапазон страниц: 0–${MAX_PAGE}`);
+  console.log('Проверяем варианты сортировки каталога.');
+  console.log(`Страниц на вариант: ${PAGES_TO_CHECK}`);
 
-  const channels = new Map();
+  const variants = [
+    { name: 'DEFAULT', body: { is_blog: false } },
+    ...SORT_VALUES.map(sort => ({
+      name: `SORT_${sort}`,
+      body: { is_blog: false, sort }
+    }))
+  ];
 
-  let duplicateCount = 0;
-  let pagesScanned = 0;
-  let stoppedReason = 'LIMIT_REACHED_NOT_COMPLETE';
-  let lastPageCount = 0;
+  const results = [];
+  const baseline = new Set();
 
-  for (let page = 0; page <= MAX_PAGE; page++) {
-    const response = await client.endpoints.channel.channels(page, {
-      is_blog: false
-    });
+  for (const variant of variants) {
+    const ids = new Set();
+    let blogs = 0;
+    let failed = false;
+    let totalReceived = 0;
 
-    if (response?.code !== DefaultResult.Ok) {
-      throw new Error(
-        `Ошибка API на странице ${page}: ${response?.code}`
-      );
-    }
+    console.log(`\n===== ${variant.name} =====`);
 
-    if (!Array.isArray(response.content)) {
-      throw new Error(
-        `Некорректный ответ API на странице ${page}: content не является массивом`
-      );
-    }
+    for (let page = 0; page < PAGES_TO_CHECK; page++) {
+      try {
+        const response = await client.endpoints.channel.channels(
+          page,
+          variant.body
+        );
 
-    const content = response.content;
-    let pageDuplicates = 0;
+        if (response?.code !== DefaultResult.Ok) {
+          console.log(`PAGE_ERROR=${page}, CODE=${response?.code}`);
+          failed = true;
+          break;
+        }
 
-    for (const channel of content) {
-      if (!channel || channel.id == null) continue;
+        if (!Array.isArray(response.content)) {
+          throw new Error('Ответ не содержит массив content');
+        }
 
-      if (channels.has(channel.id)) {
-        duplicateCount++;
-        pageDuplicates++;
-      } else {
-        channels.set(channel.id, channel);
+        const content = response.content;
+        totalReceived += content.length;
+
+        for (const channel of content) {
+          if (channel?.id == null) continue;
+
+          ids.add(String(channel.id));
+
+          if (channel.is_blog === true) blogs++;
+
+          if (variant.name === 'DEFAULT') {
+            baseline.add(String(channel.id));
+          }
+        }
+
+        console.log('PAGE=' + JSON.stringify({
+          page,
+          received: content.length,
+          totalCount: response.total_count,
+          firstId: content[0]?.id ?? null,
+          lastId: content.at(-1)?.id ?? null
+        }));
+
+        if (content.length === 0 || content.length < 25) break;
+
+        await sleep(DELAY_MS);
+      } catch (error) {
+        console.log(`PAGE_ERROR=${page}: ${error.message}`);
+        failed = true;
+        break;
       }
     }
 
-    pagesScanned++;
-    lastPageCount = content.length;
+    const overlap = [...ids].filter(id => baseline.has(id)).length;
 
-    const stats = {
-      page,
-      currentPage: response.current_page,
-      total_count: response.total_count,
-      received: content.length,
-      uniqueSoFar: channels.size,
-      duplicates: pageDuplicates,
-      firstId: content[0]?.id ?? null,
-      lastId: content.at(-1)?.id ?? null
+    const result = {
+      variant: variant.name,
+      requestedSort: variant.body.sort ?? null,
+      received: totalReceived,
+      uniqueIds: ids.size,
+      blogs,
+      ordinary: ids.size - blogs,
+      overlapWithDefault: variant.name === 'DEFAULT' ? null : overlap,
+      newComparedWithDefault: variant.name === 'DEFAULT'
+        ? null
+        : [...ids].filter(id => !baseline.has(id)).length,
+      failed
     };
 
-    console.log('PAGE_STATS=' + JSON.stringify(stats));
-
-    if (content.length === 0) {
-      stoppedReason = 'EMPTY_PAGE';
-      break;
-    }
-
-    if (content.length < PAGE_SIZE) {
-      stoppedReason = 'SHORT_PAGE';
-      break;
-    }
-
-    if (page < MAX_PAGE) {
-      await sleep(DELAY_MS);
-    }
+    results.push(result);
+    console.log('VARIANT_RESULT=' + JSON.stringify(result));
   }
 
-  const result = [...channels.values()];
-  const ids = result
-    .map(channel => Number(channel.id))
-    .filter(Number.isFinite);
-
-  const summary = {
-    pagesScanned,
-    uniqueChannels: result.length,
-    blogs: result.filter(x => x.is_blog === true).length,
-    ordinaryChannels: result.filter(x => x.is_blog === false).length,
-    deleted: result.filter(x => x.is_deleted === true).length,
-    stoppedReason,
-    lastPageCount,
-    duplicateCount,
-    minId: ids.length ? Math.min(...ids) : null,
-    maxId: ids.length ? Math.max(...ids) : null
-  };
-
-  console.log('\n========== FINAL SUMMARY ==========');
-  console.log('FINAL_SUMMARY=' + JSON.stringify(summary, null, 2));
-
-  if (stoppedReason === 'LIMIT_REACHED_NOT_COMPLETE') {
-    console.log(
-      'ВНИМАНИЕ: достигнут защитный предел. Полнота каталога НЕ подтверждена.'
-    );
-  } else {
-    console.log(
-      'Сканирование остановлено по размеру ответа API. Это ещё не абсолютная гарантия полноты каталога.'
-    );
-  }
-
-  console.log('Основная база и публикация не изменялись.');
+  console.log('\n========== FINAL SORT COMPARISON ==========');
+  console.log(JSON.stringify(results, null, 2));
+  console.log('\nОсновная база и публикация не изменялись.');
 }
 
 main().catch(error => {
-  console.error('AUDIT_FAILED:', error);
+  console.error('SORT_AUDIT_FAILED:', error);
   process.exitCode = 1;
 });
