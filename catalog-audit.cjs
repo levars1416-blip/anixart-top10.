@@ -1,9 +1,15 @@
 
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { Anixart, DefaultResult } = require('anixapi');
 
-const PAGES = [0, 1, 2, 10, 50, 100, 127];
+const SORT = 1;
+const MAX_PAGES = 500;
+const DELAY_MS = 200;
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function main() {
   const login = process.env.ANIXART_LOGIN;
@@ -23,15 +29,19 @@ async function main() {
   }
 
   console.log('Авторизация успешна.');
-  console.log('Проверяем subscriber_count.');
+  console.log('Начинаем полный сбор подписчиков.');
 
-  const all = [];
-  const seen = new Set();
+  const channels = new Map();
+  let pagesScanned = 0;
+  let received = 0;
+  let duplicateCount = 0;
+  let missingCount = 0;
+  let stoppedReason = 'MAX_PAGES';
 
-  for (const page of PAGES) {
+  for (let page = 0; page < MAX_PAGES; page++) {
     const response = await client.endpoints.channel.channels(
       page,
-      { is_blog: false, sort: 1 }
+      { is_blog: false, sort: SORT }
     );
 
     if (response?.code !== DefaultResult.Ok) {
@@ -42,68 +52,116 @@ async function main() {
       throw new Error(`Некорректный ответ на странице ${page}`);
     }
 
-    const channels = response.content;
+    const content = response.content;
+    pagesScanned++;
+    received += content.length;
 
-    for (const channel of channels) {
-      if (channel?.id == null) continue;
+    for (const channel of content) {
+      if (channel?.id == null || channel.is_blog === true) continue;
 
       const id = String(channel.id);
-      if (seen.has(id)) continue;
 
-      seen.add(id);
+      if (channels.has(id)) {
+        duplicateCount++;
+        continue;
+      }
 
-      all.push({
+      const count = channel.subscriber_count;
+
+      if (typeof count !== 'number' ||
+          !Number.isFinite(count) ||
+          count < 0) {
+        missingCount++;
+      }
+
+      channels.set(id, {
         id: channel.id,
-        title: channel.title ?? null,
-        subscriber_count: channel.subscriber_count ?? null,
-        fieldType: typeof channel.subscriber_count,
-        is_blog: channel.is_blog ?? null
+        title: channel.title ?? '',
+        subscriber_count:
+          typeof count === 'number' && Number.isFinite(count)
+            ? count
+            : null
       });
     }
 
-    console.log('PAGE_RESULT=' + JSON.stringify({
+    console.log('PROGRESS=' + JSON.stringify({
       page,
-      received: channels.length,
-      sample: channels.slice(0, 3).map(c => ({
-        id: c.id,
-        title: c.title,
-        subscriber_count: c.subscriber_count ?? null,
-        type: typeof c.subscriber_count
-      }))
+      received: content.length,
+      uniqueChannels: channels.size
     }));
+
+    if (content.length === 0) {
+      stoppedReason = 'EMPTY_PAGE';
+      break;
+    }
+
+    if (content.length < 25) {
+      stoppedReason = 'SHORT_PAGE';
+      break;
+    }
+
+    await sleep(DELAY_MS);
   }
 
-  const valid = all.filter(c =>
-    typeof c.subscriber_count === 'number' &&
-    Number.isFinite(c.subscriber_count)
+  const result = [...channels.values()];
+
+  result.sort((a, b) =>
+    (b.subscriber_count ?? -1) - (a.subscriber_count ?? -1) ||
+    a.title.localeCompare(b.title, 'ru')
   );
 
-  const missing = all.filter(c =>
-    c.subscriber_count == null
-  );
-
-  const result = {
-    pagesChecked: PAGES,
-    uniqueChannels: all.length,
-    withSubscriberCount: valid.length,
-    missingSubscriberCount: missing.length,
-    zeroSubscribers: valid.filter(c => c.subscriber_count === 0).length,
-    minSubscribers: valid.length
-      ? Math.min(...valid.map(c => c.subscriber_count))
-      : null,
-    maxSubscribers: valid.length
-      ? Math.max(...valid.map(c => c.subscriber_count))
-      : null,
-    samples: all.slice(0, 15),
-    missingSamples: missing.slice(0, 10)
+  const output = {
+    collectedAt: new Date().toISOString(),
+    source: 'AniXart API',
+    filter: {
+      is_blog: false,
+      sort: SORT
+    },
+    pagesScanned,
+    received,
+    uniqueChannels: result.length,
+    duplicateCount,
+    missingSubscriberCount: missingCount,
+    stoppedReason,
+    channels: result
   };
 
-  console.log('\n========== SUBSCRIBER AUDIT ==========');
-  console.log(JSON.stringify(result, null, 2));
-  console.log('\nОсновная база и публикация не изменялись.');
+  const outputDir = path.join(process.cwd(), 'data');
+  fs.mkdirSync(outputDir, { recursive: true });
+
+  const outputPath = path.join(outputDir, 'channel-subscribers.json');
+
+  fs.writeFileSync(
+    outputPath,
+    JSON.stringify(output, null, 2),
+    'utf8'
+  );
+
+  console.log('\n========== COLLECTION RESULT ==========');
+  console.log(JSON.stringify({
+    pagesScanned,
+    received,
+    uniqueChannels: result.length,
+    duplicateCount,
+    missingSubscriberCount: missingCount,
+    stoppedReason,
+    file: 'data/channel-subscribers.json',
+    top10: result.slice(0, 10)
+  }, null, 2));
+
+  if (result.length === 0) {
+    throw new Error('Не удалось собрать ни одного канала');
+  }
+
+  if (missingCount > 0) {
+    console.log('WARNING: Есть каналы без корректного subscriber_count.');
+  }
+
+  console.log('\nФайл с данными создан.');
+  console.log('Основная база и публикация не изменялись.');
 }
 
 main().catch(error => {
-  console.error('SUBSCRIBER_AUDIT_FAILED:', error);
+  console.error('SUBSCRIBER_COLLECTION_FAILED:', error);
   process.exitCode = 1;
 });
