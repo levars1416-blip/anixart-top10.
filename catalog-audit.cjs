@@ -10,18 +10,36 @@ const CONFIG = {
   delayMs: 200,
   targetArticleId: 381235,
   targetChannelId: 22147,
-  maxArticleBlocks: 25,
   channelUrl: id => `https://anixart-app.com/channel/${id}`,
+  timezone: 'Europe/Moscow',
 };
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function formatNumber(value) {
+  return Number(value).toLocaleString('ru-RU');
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function makeParagraph(id, text) {
   return {
     id,
     type: 'paragraph',
     name: 'paragraph',
-    data: { text, text_length: text.length },
+    data: {
+      text,
+      // AniXart's article text is serialized as HTML for inline formatting.
+      // Count the serialized text, including the anchor markup.
+      text_length: text.length,
+    },
   };
 }
 
@@ -30,29 +48,16 @@ function makeHeader(id, text) {
     id,
     type: 'header',
     name: 'header',
-    data: { text, text_length: text.length, level: 3 },
-  };
-}
-
-function formatNumber(value) {
-  return Number(value).toLocaleString('ru-RU');
-}
-
-function makeEmbedBlock(id, embedData) {
-  // generateEmbedData() в anixapi@0.4.4 возвращает IEmbedData напрямую,
-  // а не API-обёртку вида { code, hash, ... }. ArticleBuilder принимает
-  // этот объект целиком в поле data.
-  return {
-    id,
-    type: 'embed',
-    name: 'embed',
-    data: embedData,
+    data: {
+      text,
+      text_length: text.length,
+      level: 3,
+    },
   };
 }
 
 async function collectAllChannels(client) {
   const channels = new Map();
-
   let pagesScanned = 0;
   let received = 0;
   let duplicateCount = 0;
@@ -71,7 +76,6 @@ async function collectAllChannels(client) {
     if (response?.code !== DefaultResult.Ok) {
       throw new Error(`Ошибка API на странице ${page}: ${response?.code}`);
     }
-
     if (!Array.isArray(response.content)) {
       throw new Error(`Некорректный ответ API на странице ${page}.`);
     }
@@ -87,7 +91,6 @@ async function collectAllChannels(client) {
       }
 
       const id = String(channel.id);
-
       if (channels.has(id)) {
         duplicateCount++;
         continue;
@@ -121,7 +124,6 @@ async function collectAllChannels(client) {
       stoppedReason = 'EMPTY_PAGE';
       break;
     }
-
     if (content.length < 25) {
       stoppedReason = 'SHORT_PAGE';
       break;
@@ -134,21 +136,15 @@ async function collectAllChannels(client) {
     throw new Error(`Сбор не завершён корректно: ${stoppedReason}.`);
   }
 
-  const result = [...channels.values()];
-
-  result.sort((a, b) =>
+  const result = [...channels.values()].sort((a, b) =>
     (b.subscriber_count ?? -1) - (a.subscriber_count ?? -1) ||
     a.title.localeCompare(b.title, 'ru')
   );
 
-  if (result.length === 0) {
-    throw new Error('Каталог пуст.');
-  }
-
+  if (result.length === 0) throw new Error('Каталог пуст.');
   if (duplicateCount > 0) {
     throw new Error(`Обнаружены дубли каналов: ${duplicateCount}. Публикация отменена.`);
   }
-
   if (missingCount > 0) {
     throw new Error(
       `У ${missingCount} каналов отсутствует корректное число подписчиков. Публикация отменена.`
@@ -183,34 +179,7 @@ async function collectAllChannels(client) {
   };
 }
 
-async function publishRanking(client, database) {
-  console.log('Проверяем целевую публикацию.');
-
-  const response = await client.endpoints.article.article(CONFIG.targetArticleId);
-
-  if (response?.code !== DefaultResult.Ok || !response.article) {
-    throw new Error('Не удалось получить целевую публикацию.');
-  }
-
-  const article = response.article;
-  const channel = article.channel;
-
-  if (!channel || Number(channel.id) !== CONFIG.targetChannelId) {
-    throw new Error('ID канала целевой публикации не совпадает. Обновление отменено.');
-  }
-
-  if (channel.is_blog !== false) {
-    throw new Error('Целевой канал не подтверждён как обычный канал.');
-  }
-
-  if (article.is_deleted === true) {
-    throw new Error('Целевая публикация удалена.');
-  }
-
-  if (!Array.isArray(article.payload?.blocks)) {
-    throw new Error('Не удалось прочитать исходные блоки публикации.');
-  }
-
+function buildRankingBlocks(database) {
   const top = database.channels
     .filter(item => item.is_deleted !== true)
     .sort((a, b) => b.subscriber_count - a.subscriber_count)
@@ -220,26 +189,13 @@ async function publishRanking(client, database) {
     throw new Error(`Для рейтинга найдено только ${top.length} каналов.`);
   }
 
-  console.log('Получаем разрешение редактора для встроенных ссылок.');
-
-  const ownerChannel = await client.getChannelById(CONFIG.targetChannelId);
-  if (!ownerChannel) {
-    throw new Error('Не удалось получить канал публикации.');
-  }
-
-  const mediaToken = await ownerChannel.getMediaToken(false, true);
-  if (!mediaToken) {
-    throw new Error('AniXart не выдал токен редактора.');
-  }
-
   const now = new Date();
   const dateText = now.toLocaleString('ru-RU', {
-    timeZone: 'Europe/Moscow',
+    timeZone: CONFIG.timezone,
     dateStyle: 'long',
     timeStyle: 'short',
   });
 
-  // 5 информационных блоков + 10 подписей + 10 embed-карточек = 25.
   const blocks = [
     makeHeader('t10h00001', '🏆 ТОП-10 каналов AniXart'),
     makeParagraph(
@@ -255,80 +211,80 @@ async function publishRanking(client, database) {
     makeHeader('t10h00002', 'Лидеры рейтинга'),
   ];
 
-  console.log('Создаём встроенные карточки каналов.');
+  const medals = ['🥇', '🥈', '🥉'];
 
   for (let index = 0; index < top.length; index++) {
     const item = top[index];
-    const medals = ['🥇', '🥈', '🥉'];
     const medal = medals[index] || '🏅';
+    const safeTitle = escapeHtml(item.title);
+    const safeUrl = escapeHtml(item.channel_url);
+
+    // Inline anchor inside the paragraph's text, not an embed/card block.
+    const linkedTitle = `<a href="${safeUrl}">${safeTitle}</a>`;
+    const text =
+      `${medal} ${index + 1}. ${linkedTitle} — ` +
+      `${formatNumber(item.subscriber_count)} подписчиков`;
 
     blocks.push(makeParagraph(
       `t10r${String(index + 1).padStart(5, '0')}`,
-      `${medal} ${index + 1}. ${item.title}\n` +
-      `Подписчиков: ${formatNumber(item.subscriber_count)}`
+      text
     ));
-
-    // В anixapi@0.4.4 метод возвращает объект IEmbedData напрямую.
-    // Не проверяем embed.code: такого поля у IEmbedData нет.
-    const embedData = await client.endpoints.article.generateEmbedData(
-      'link',
-      mediaToken,
-      item.channel_url
-    );
-
-    if (
-      !embedData ||
-      typeof embedData !== 'object' ||
-      !embedData.hash ||
-      !embedData.url
-    ) {
-      console.error(
-        'EMBED_RESPONSE=' +
-        JSON.stringify(embedData, (key, value) =>
-          /token|password|authorization/i.test(key) ? '[REDACTED]' : value
-        )
-      );
-      throw new Error(
-        `AniXart не вернул корректные данные встроенной карточки «${item.title}».`
-      );
-    }
-
-    blocks.push(makeEmbedBlock(
-      `t10e${String(index + 1).padStart(5, '0')}`,
-      embedData
-    ));
-
-    console.log(`Карточка ${index + 1}/10 подготовлена: ${item.title}`);
-    await sleep(150);
   }
 
-  if (blocks.length !== CONFIG.maxArticleBlocks) {
-    throw new Error(
-      `Внутренняя ошибка: подготовлено ${blocks.length} блоков вместо ${CONFIG.maxArticleBlocks}.`
-    );
+  return { blocks, top, now };
+}
+
+async function publishRanking(client, database) {
+  console.log('Проверяем целевую публикацию.');
+
+  const response = await client.endpoints.article.article(CONFIG.targetArticleId);
+  if (response?.code !== DefaultResult.Ok || !response.article) {
+    throw new Error('Не удалось получить целевую публикацию.');
   }
 
-  const preparedEmbeds = blocks.filter(block => block.type === 'embed');
-  if (preparedEmbeds.length !== 10) {
-    throw new Error(
-      `Подготовлено встроенных карточек: ${preparedEmbeds.length}, ожидалось 10.`
-    );
+  const article = response.article;
+  const channel = article.channel;
+
+  if (!channel || Number(channel.id) !== CONFIG.targetChannelId) {
+    throw new Error('ID канала целевой публикации не совпадает. Обновление отменено.');
+  }
+  if (channel.is_blog !== false) {
+    throw new Error('Целевой канал не подтверждён как обычный канал.');
+  }
+  if (article.is_deleted === true) {
+    throw new Error('Целевая публикация удалена.');
+  }
+  if (!Array.isArray(article.payload?.blocks)) {
+    throw new Error('Не удалось прочитать исходные блоки публикации.');
   }
 
-  // Финальная проверка структуры до отправки запроса на редактирование.
-  for (const block of preparedEmbeds) {
-    if (!block.data || !block.data.hash || !block.data.url) {
-      throw new Error(`Встроенная карточка ${block.id} имеет неполные данные.`);
-    }
+  const { blocks, top, now } = buildRankingBlocks(database);
+
+  if (blocks.length > 25) {
+    throw new Error(`Подготовлено ${blocks.length} блоков; лимит библиотеки — 25.`);
   }
 
-  console.log('Подготовлено ровно 25 блоков. Отправляем замену публикации.');
+  const linkedParagraphs = blocks.filter(
+    block => block.type === 'paragraph' && /<a href="https:\/\/anixart-app\.com\/channel\//.test(block.data.text)
+  );
+  if (linkedParagraphs.length !== 10) {
+    throw new Error(`Подготовлено ${linkedParagraphs.length} inline-ссылок вместо 10.`);
+  }
+
+  console.log('Подготовлено блоков:', blocks.length);
+  console.log('Подготовлено inline-ссылок:', linkedParagraphs.length);
+  console.log('Карточки embed не используются. Токен редактора не требуется.');
+  console.log('Отправляем замену содержимого публикации.');
+
+  const repost = article.repost_article;
+  const repostArticleId =
+    typeof repost === 'number' ? repost : (repost?.id ?? null);
 
   const editResult = await client.endpoints.article.edit(
     CONFIG.targetArticleId,
     {
       is_signed: article.is_signed === true,
-      repost_article_id: article.repost_article?.id ?? null,
+      repost_article_id: repostArticleId,
       payload: {
         time: Date.now(),
         version: article.payload.version || '2.29.0-rc.1',
@@ -357,55 +313,50 @@ async function publishRanking(client, database) {
     throw new Error('Не удалось подтвердить сохранённую публикацию.');
   }
 
-  console.log('VERIFY_SNAPSHOT=' + JSON.stringify(
-    savedBlocks.map(block => ({
-      id: block?.id,
-      type: block?.type,
-      name: block?.name,
-      data: block?.data,
-    })),
+  if (savedBlocks.length !== blocks.length) {
+    throw new Error(
+      `После сохранения найдено ${savedBlocks.length} блоков, ожидалось ${blocks.length}.`
+    );
+  }
+
+  const savedParagraphs = savedBlocks
+    .filter(block => block?.type === 'paragraph')
+    .map(block => String(block?.data?.text || ''));
+
+  const missing = top.filter(item => {
+    const expectedHref = `href="${item.channel_url}"`;
+    const expectedTitle = escapeHtml(item.title);
+    return !savedParagraphs.some(text =>
+      text.includes(expectedHref) && text.includes(expectedTitle)
+    );
+  });
+
+  if (missing.length) {
+    throw new Error(
+      `После сохранения не подтверждены ссылки: ${missing.map(x => x.title).join(', ')}.`
+    );
+  }
+
+  const allSavedText = savedBlocks
+    .map(block => String(block?.data?.text || ''))
+    .join('\n');
+
+  if (!allSavedText.includes('🏆 ТОП-10 каналов AniXart')) {
+    throw new Error('Заголовок рейтинга не найден после сохранения.');
+  }
+
+  console.log('VERIFY_INLINE_LINKS=' + JSON.stringify(
+    savedParagraphs.filter(text => text.includes('<a href=')),
     null,
     2
   ));
-
-  if (savedBlocks.length !== blocks.length) {
-    throw new Error(
-      `Количество блоков после сохранения: ${savedBlocks.length}, ожидалось ${blocks.length}.`
-    );
-  }
-
-  const savedJson = JSON.stringify(savedBlocks);
-  const missingTitles = top.filter(item => !savedJson.includes(item.title));
-  if (missingTitles.length) {
-    throw new Error(
-      `Не найдены названия каналов: ${missingTitles.map(item => item.title).join(', ')}.`
-    );
-  }
-
-  const savedEmbeds = savedBlocks.filter(block => block?.type === 'embed');
-  if (savedEmbeds.length !== 10) {
-    throw new Error(
-      `Сохранено встроенных карточек: ${savedEmbeds.length}, ожидалось 10.`
-    );
-  }
-
-  const missingUrls = top.filter(item => !savedJson.includes(item.channel_url));
-  if (missingUrls.length) {
-    throw new Error(
-      `Не найдены адреса ${missingUrls.length} встроенных карточек: ` +
-      missingUrls.map(item => item.title).join(', ')
-    );
-  }
-
-  if (!savedJson.includes('🏆 ТОП-10 каналов AniXart')) {
-    throw new Error('Заголовок рейтинга не найден после сохранения.');
-  }
 
   return {
     success: true,
     articleId: CONFIG.targetArticleId,
     blocks: savedBlocks.length,
-    embeddedLinks: savedEmbeds.length,
+    inlineLinks: 10,
+    embedCards: 0,
     topCount: top.length,
     updatedAt: now.toISOString(),
   };
@@ -423,11 +374,9 @@ async function main() {
 
   console.log('Входим в AniXart.');
   const loginCode = await client.login(login, password);
-
   if (loginCode !== DefaultResult.Ok) {
     throw new Error(`Ошибка авторизации: ${loginCode}`);
   }
-
   console.log('Авторизация успешна.');
 
   const database = await collectAllChannels(client);
