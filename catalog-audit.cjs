@@ -4,6 +4,84 @@ const { Anixart, DefaultResult } = require('anixapi');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+async function scan(client, name, filter) {
+  console.log(`\n=== ${name} ===`);
+
+  const all = new Map();
+  const pageStats = [];
+  let stoppedAt = null;
+
+  for (let page = 0; page <= 60; page++) {
+    const response = await client.endpoints.channel.channels(page, filter);
+
+    if (response?.code !== DefaultResult.Ok) {
+      throw new Error(`${name}: ошибка API на странице ${page}: ${response?.code}`);
+    }
+
+    const content = Array.isArray(response.content) ? response.content : [];
+
+    let duplicates = 0;
+
+    for (const channel of content) {
+      if (!channel?.id) continue;
+
+      if (all.has(channel.id)) {
+        duplicates++;
+      } else {
+        all.set(channel.id, channel);
+      }
+    }
+
+    const stats = {
+      page,
+      currentPage: response.current_page,
+      totalCount: response.total_count,
+      totalPageCount: response.total_page_count,
+      received: content.length,
+      uniqueSoFar: all.size,
+      duplicates,
+      blogs: content.filter(x => x.is_blog === true).length,
+      deleted: content.filter(x => x.is_deleted === true).length,
+      firstId: content[0]?.id ?? null,
+      lastId: content.at(-1)?.id ?? null
+    };
+
+    pageStats.push(stats);
+
+    console.log(JSON.stringify(stats));
+
+    if (content.length === 0) {
+      stoppedAt = page;
+      break;
+    }
+
+    if (content.length < 25) {
+      stoppedAt = page;
+      break;
+    }
+
+    await sleep(250);
+  }
+
+  const channels = [...all.values()];
+
+  const summary = {
+    name,
+    pagesScanned: pageStats.length,
+    stoppedAt,
+    uniqueChannels: channels.length,
+    blogs: channels.filter(x => x.is_blog === true).length,
+    ordinaryChannels: channels.filter(x => x.is_blog === false).length,
+    deleted: channels.filter(x => x.is_deleted === true).length,
+    minId: Math.min(...all.keys()),
+    maxId: Math.max(...all.keys())
+  };
+
+  console.log(`\n${name}_SUMMARY=${JSON.stringify(summary)}`);
+
+  return { channels, pageStats, summary };
+}
+
 async function main() {
   const login = process.env.ANIXART_LOGIN;
   const password = process.env.ANIXART_PASSWORD;
@@ -23,85 +101,39 @@ async function main() {
 
   console.log('Авторизация успешна.');
 
-  const tests = [
-    { name: 'WITHOUT_FILTER', filter: {} },
-    { name: 'WITHOUT_BLOGS', filter: { is_blog: false } }
-  ];
+  const all = await scan(client, 'ALL_CHANNELS', {});
+  const ordinary = await scan(client, 'ORDINARY_FILTER', {
+    is_blog: false
+  });
 
-  const results = {};
+  const allIds = new Set(all.channels.map(x => x.id));
+  const filteredIds = new Set(ordinary.channels.map(x => x.id));
 
-  for (const test of tests) {
-    console.log(`\n=== ${test.name} ===`);
+  const missingFromFilter = all.channels
+    .filter(x => x.is_blog === false && !filteredIds.has(x.id))
+    .map(x => ({ id: x.id, title: x.title }));
 
-    results[test.name] = [];
+  const unexpectedInFilter = ordinary.channels
+    .filter(x => x.is_blog === true)
+    .map(x => ({ id: x.id, title: x.title }));
 
-    for (let page = 0; page <= 8; page++) {
-      try {
-        const response = await client.endpoints.channel.channels(
-          page,
-          test.filter
-        );
+  const comparison = {
+    allUnique: allIds.size,
+    ordinaryFilterUnique: filteredIds.size,
+    ordinaryInAll: all.channels.filter(x => x.is_blog === false).length,
+    blogsInAll: all.channels.filter(x => x.is_blog === true).length,
+    missingFromFilterCount: missingFromFilter.length,
+    missingFromFilterSample: missingFromFilter.slice(0, 20),
+    unexpectedBlogsInFilter: unexpectedInFilter.length,
+    unexpectedBlogsSample: unexpectedInFilter.slice(0, 20)
+  };
 
-        const content = Array.isArray(response?.content)
-          ? response.content
-          : [];
-
-        const item = {
-          requestedPage: page,
-          code: response?.code,
-          responseKeys: Object.keys(response || {}),
-          currentPage: response?.current_page ?? null,
-          totalCount: response?.total_count ?? null,
-          totalPageCount: response?.total_page_count ?? null,
-          channels: content.length,
-          blogs: content.filter(x => x?.is_blog === true).length,
-          deleted: content.filter(x => x?.is_deleted === true).length,
-          ids: content.map(x => x?.id).filter(Boolean),
-          sample: content.slice(0, 3).map(x => ({
-            id: x?.id,
-            title: x?.title,
-            is_blog: x?.is_blog,
-            is_deleted: x?.is_deleted
-          }))
-        };
-
-        results[test.name].push(item);
-
-        console.log(JSON.stringify({
-          page: item.requestedPage,
-          code: item.code,
-          currentPage: item.currentPage,
-          totalCount: item.totalCount,
-          totalPageCount: item.totalPageCount,
-          channels: item.channels,
-          blogs: item.blogs,
-          deleted: item.deleted,
-          firstIds: item.ids.slice(0, 5)
-        }));
-
-      } catch (error) {
-        console.log(JSON.stringify({
-          requestedPage: page,
-          error: error.message
-        }));
-      }
-
-      await sleep(300);
-    }
-  }
-
-  console.log('\n=== FULL_DIAGNOSTIC_RESULT ===');
-
-  console.log(
-    'CATALOG_PAGE_DIAGNOSTIC=' +
-    JSON.stringify(results, null, 2)
-  );
-
-  console.log('\nДиагностика завершена.');
-  console.log('Основная база проекта не изменялась.');
+  console.log('\n=== FINAL_COMPARISON ===');
+  console.log('FINAL_COMPARISON=' + JSON.stringify(comparison, null, 2));
+  console.log('\nАудит завершён. Основная база не изменялась.');
 }
 
 main().catch(error => {
-  console.error('CATALOG_DIAGNOSTIC_FAILED:', error);
+  console.error('AUDIT_FAILED:', error);
   process.exitCode = 1;
 });
