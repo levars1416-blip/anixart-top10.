@@ -38,23 +38,15 @@ function formatNumber(value) {
   return Number(value).toLocaleString('ru-RU');
 }
 
-function makeEmbedBlock(id, embed) {
+function makeEmbedBlock(id, embedData) {
+  // generateEmbedData() в anixapi@0.4.4 возвращает IEmbedData напрямую,
+  // а не API-обёртку вида { code, hash, ... }. ArticleBuilder принимает
+  // этот объект целиком в поле data.
   return {
     id,
     type: 'embed',
     name: 'embed',
-    data: {
-      hash: embed.hash,
-      embed: embed.embed,
-      image: embed.image,
-      site_name: embed.site_name,
-      title: embed.title,
-      description: embed.description,
-      width: embed.width,
-      height: embed.height,
-      url: embed.url,
-      service: 'link',
-    },
+    data: embedData,
   };
 }
 
@@ -247,7 +239,7 @@ async function publishRanking(client, database) {
     timeStyle: 'short',
   });
 
-  // 5 информационных блоков + 10 подписей рейтинга + 10 embed-карточек = 25.
+  // 5 информационных блоков + 10 подписей + 10 embed-карточек = 25.
   const blocks = [
     makeHeader('t10h00001', '🏆 ТОП-10 каналов AniXart'),
     makeParagraph(
@@ -276,21 +268,34 @@ async function publishRanking(client, database) {
       `Подписчиков: ${formatNumber(item.subscriber_count)}`
     ));
 
-    const embed = await client.endpoints.article.generateEmbedData(
+    // В anixapi@0.4.4 метод возвращает объект IEmbedData напрямую.
+    // Не проверяем embed.code: такого поля у IEmbedData нет.
+    const embedData = await client.endpoints.article.generateEmbedData(
       'link',
       mediaToken,
       item.channel_url
     );
 
-    if (embed?.code !== DefaultResult.Ok || !embed.hash) {
+    if (
+      !embedData ||
+      typeof embedData !== 'object' ||
+      !embedData.hash ||
+      !embedData.url
+    ) {
+      console.error(
+        'EMBED_RESPONSE=' +
+        JSON.stringify(embedData, (key, value) =>
+          /token|password|authorization/i.test(key) ? '[REDACTED]' : value
+        )
+      );
       throw new Error(
-        `Не удалось создать встроенную карточку канала «${item.title}». Код: ${embed?.code}`
+        `AniXart не вернул корректные данные встроенной карточки «${item.title}».`
       );
     }
 
     blocks.push(makeEmbedBlock(
       `t10e${String(index + 1).padStart(5, '0')}`,
-      embed
+      embedData
     ));
 
     console.log(`Карточка ${index + 1}/10 подготовлена: ${item.title}`);
@@ -303,10 +308,18 @@ async function publishRanking(client, database) {
     );
   }
 
-  // Проверяем, что у каждого embed есть корректный URL до отправки изменений.
   const preparedEmbeds = blocks.filter(block => block.type === 'embed');
   if (preparedEmbeds.length !== 10) {
-    throw new Error(`Подготовлено встроенных карточек: ${preparedEmbeds.length}, ожидалось 10.`);
+    throw new Error(
+      `Подготовлено встроенных карточек: ${preparedEmbeds.length}, ожидалось 10.`
+    );
+  }
+
+  // Финальная проверка структуры до отправки запроса на редактирование.
+  for (const block of preparedEmbeds) {
+    if (!block.data || !block.data.hash || !block.data.url) {
+      throw new Error(`Встроенная карточка ${block.id} имеет неполные данные.`);
+    }
   }
 
   console.log('Подготовлено ровно 25 блоков. Отправляем замену публикации.');
