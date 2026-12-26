@@ -4,83 +4,9 @@ const { Anixart, DefaultResult } = require('anixapi');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function scan(client, name, filter) {
-  console.log(`\n=== ${name} ===`);
-
-  const all = new Map();
-  const pageStats = [];
-  let stoppedAt = null;
-
-  for (let page = 0; page <= 60; page++) {
-    const response = await client.endpoints.channel.channels(page, filter);
-
-    if (response?.code !== DefaultResult.Ok) {
-      throw new Error(`${name}: ошибка API на странице ${page}: ${response?.code}`);
-    }
-
-    const content = Array.isArray(response.content) ? response.content : [];
-
-    let duplicates = 0;
-
-    for (const channel of content) {
-      if (!channel?.id) continue;
-
-      if (all.has(channel.id)) {
-        duplicates++;
-      } else {
-        all.set(channel.id, channel);
-      }
-    }
-
-    const stats = {
-      page,
-      currentPage: response.current_page,
-      totalCount: response.total_count,
-      totalPageCount: response.total_page_count,
-      received: content.length,
-      uniqueSoFar: all.size,
-      duplicates,
-      blogs: content.filter(x => x.is_blog === true).length,
-      deleted: content.filter(x => x.is_deleted === true).length,
-      firstId: content[0]?.id ?? null,
-      lastId: content.at(-1)?.id ?? null
-    };
-
-    pageStats.push(stats);
-
-    console.log(JSON.stringify(stats));
-
-    if (content.length === 0) {
-      stoppedAt = page;
-      break;
-    }
-
-    if (content.length < 25) {
-      stoppedAt = page;
-      break;
-    }
-
-    await sleep(250);
-  }
-
-  const channels = [...all.values()];
-
-  const summary = {
-    name,
-    pagesScanned: pageStats.length,
-    stoppedAt,
-    uniqueChannels: channels.length,
-    blogs: channels.filter(x => x.is_blog === true).length,
-    ordinaryChannels: channels.filter(x => x.is_blog === false).length,
-    deleted: channels.filter(x => x.is_deleted === true).length,
-    minId: Math.min(...all.keys()),
-    maxId: Math.max(...all.keys())
-  };
-
-  console.log(`\n${name}_SUMMARY=${JSON.stringify(summary)}`);
-
-  return { channels, pageStats, summary };
-}
+const MAX_PAGE = 300;
+const PAGE_SIZE = 25;
+const DELAY_MS = 250;
 
 async function main() {
   const login = process.env.ANIXART_LOGIN;
@@ -93,6 +19,7 @@ async function main() {
   const client = new Anixart();
 
   console.log('Вход в AniXart...');
+
   const loginCode = await client.login(login, password);
 
   if (loginCode !== DefaultResult.Ok) {
@@ -100,37 +27,110 @@ async function main() {
   }
 
   console.log('Авторизация успешна.');
+  console.log('Начинаем сканирование обычных каналов.');
+  console.log(`Диапазон страниц: 0–${MAX_PAGE}`);
 
-  const all = await scan(client, 'ALL_CHANNELS', {});
-  const ordinary = await scan(client, 'ORDINARY_FILTER', {
-    is_blog: false
-  });
+  const channels = new Map();
 
-  const allIds = new Set(all.channels.map(x => x.id));
-  const filteredIds = new Set(ordinary.channels.map(x => x.id));
+  let duplicateCount = 0;
+  let pagesScanned = 0;
+  let stoppedReason = 'LIMIT_REACHED_NOT_COMPLETE';
+  let lastPageCount = 0;
 
-  const missingFromFilter = all.channels
-    .filter(x => x.is_blog === false && !filteredIds.has(x.id))
-    .map(x => ({ id: x.id, title: x.title }));
+  for (let page = 0; page <= MAX_PAGE; page++) {
+    const response = await client.endpoints.channel.channels(page, {
+      is_blog: false
+    });
 
-  const unexpectedInFilter = ordinary.channels
-    .filter(x => x.is_blog === true)
-    .map(x => ({ id: x.id, title: x.title }));
+    if (response?.code !== DefaultResult.Ok) {
+      throw new Error(
+        `Ошибка API на странице ${page}: ${response?.code}`
+      );
+    }
 
-  const comparison = {
-    allUnique: allIds.size,
-    ordinaryFilterUnique: filteredIds.size,
-    ordinaryInAll: all.channels.filter(x => x.is_blog === false).length,
-    blogsInAll: all.channels.filter(x => x.is_blog === true).length,
-    missingFromFilterCount: missingFromFilter.length,
-    missingFromFilterSample: missingFromFilter.slice(0, 20),
-    unexpectedBlogsInFilter: unexpectedInFilter.length,
-    unexpectedBlogsSample: unexpectedInFilter.slice(0, 20)
+    if (!Array.isArray(response.content)) {
+      throw new Error(
+        `Некорректный ответ API на странице ${page}: content не является массивом`
+      );
+    }
+
+    const content = response.content;
+    let pageDuplicates = 0;
+
+    for (const channel of content) {
+      if (!channel || channel.id == null) continue;
+
+      if (channels.has(channel.id)) {
+        duplicateCount++;
+        pageDuplicates++;
+      } else {
+        channels.set(channel.id, channel);
+      }
+    }
+
+    pagesScanned++;
+    lastPageCount = content.length;
+
+    const stats = {
+      page,
+      currentPage: response.current_page,
+      total_count: response.total_count,
+      received: content.length,
+      uniqueSoFar: channels.size,
+      duplicates: pageDuplicates,
+      firstId: content[0]?.id ?? null,
+      lastId: content.at(-1)?.id ?? null
+    };
+
+    console.log('PAGE_STATS=' + JSON.stringify(stats));
+
+    if (content.length === 0) {
+      stoppedReason = 'EMPTY_PAGE';
+      break;
+    }
+
+    if (content.length < PAGE_SIZE) {
+      stoppedReason = 'SHORT_PAGE';
+      break;
+    }
+
+    if (page < MAX_PAGE) {
+      await sleep(DELAY_MS);
+    }
+  }
+
+  const result = [...channels.values()];
+  const ids = result
+    .map(channel => Number(channel.id))
+    .filter(Number.isFinite);
+
+  const summary = {
+    pagesScanned,
+    uniqueChannels: result.length,
+    blogs: result.filter(x => x.is_blog === true).length,
+    ordinaryChannels: result.filter(x => x.is_blog === false).length,
+    deleted: result.filter(x => x.is_deleted === true).length,
+    stoppedReason,
+    lastPageCount,
+    duplicateCount,
+    minId: ids.length ? Math.min(...ids) : null,
+    maxId: ids.length ? Math.max(...ids) : null
   };
 
-  console.log('\n=== FINAL_COMPARISON ===');
-  console.log('FINAL_COMPARISON=' + JSON.stringify(comparison, null, 2));
-  console.log('\nАудит завершён. Основная база не изменялась.');
+  console.log('\n========== FINAL SUMMARY ==========');
+  console.log('FINAL_SUMMARY=' + JSON.stringify(summary, null, 2));
+
+  if (stoppedReason === 'LIMIT_REACHED_NOT_COMPLETE') {
+    console.log(
+      'ВНИМАНИЕ: достигнут защитный предел. Полнота каталога НЕ подтверждена.'
+    );
+  } else {
+    console.log(
+      'Сканирование остановлено по размеру ответа API. Это ещё не абсолютная гарантия полноты каталога.'
+    );
+  }
+
+  console.log('Основная база и публикация не изменялись.');
 }
 
 main().catch(error => {
