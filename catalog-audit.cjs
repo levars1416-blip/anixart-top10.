@@ -3,11 +3,7 @@
 
 const { Anixart, DefaultResult } = require('anixapi');
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
-const SORT = 1;
-const MAX_PAGES = 500;
-const DELAY_MS = 250;
+const PAGES = [0, 1, 2, 10, 50, 100, 127];
 
 async function main() {
   const login = process.env.ANIXART_LOGIN;
@@ -27,20 +23,15 @@ async function main() {
   }
 
   console.log('Авторизация успешна.');
-  console.log(`Полное сканирование каталога: sort=${SORT}`);
+  console.log('Проверяем subscriber_count.');
 
-  const ids = new Set();
-  let received = 0;
-  let blogs = 0;
-  let duplicateCount = 0;
-  let pagesScanned = 0;
-  let lastTotalCount = null;
-  let stoppedReason = 'MAX_PAGES';
+  const all = [];
+  const seen = new Set();
 
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (const page of PAGES) {
     const response = await client.endpoints.channel.channels(
       page,
-      { is_blog: false, sort: SORT }
+      { is_blog: false, sort: 1 }
     );
 
     if (response?.code !== DefaultResult.Ok) {
@@ -51,67 +42,68 @@ async function main() {
       throw new Error(`Некорректный ответ на странице ${page}`);
     }
 
-    const content = response.content;
-    received += content.length;
-    pagesScanned++;
-    lastTotalCount = response.total_count ?? lastTotalCount;
+    const channels = response.content;
 
-    for (const channel of content) {
+    for (const channel of channels) {
       if (channel?.id == null) continue;
 
       const id = String(channel.id);
+      if (seen.has(id)) continue;
 
-      if (ids.has(id)) {
-        duplicateCount++;
-      } else {
-        ids.add(id);
-      }
+      seen.add(id);
 
-      if (channel.is_blog === true) blogs++;
+      all.push({
+        id: channel.id,
+        title: channel.title ?? null,
+        subscriber_count: channel.subscriber_count ?? null,
+        fieldType: typeof channel.subscriber_count,
+        is_blog: channel.is_blog ?? null
+      });
     }
 
-    console.log('PAGE=' + JSON.stringify({
+    console.log('PAGE_RESULT=' + JSON.stringify({
       page,
-      received: content.length,
-      uniqueSoFar: ids.size,
-      totalCount: response.total_count ?? null,
-      firstId: content[0]?.id ?? null,
-      lastId: content.at(-1)?.id ?? null
+      received: channels.length,
+      sample: channels.slice(0, 3).map(c => ({
+        id: c.id,
+        title: c.title,
+        subscriber_count: c.subscriber_count ?? null,
+        type: typeof c.subscriber_count
+      }))
     }));
-
-    if (content.length === 0) {
-      stoppedReason = 'EMPTY_PAGE';
-      break;
-    }
-
-    if (content.length < 25) {
-      stoppedReason = 'SHORT_PAGE';
-      break;
-    }
-
-    await sleep(DELAY_MS);
   }
 
+  const valid = all.filter(c =>
+    typeof c.subscriber_count === 'number' &&
+    Number.isFinite(c.subscriber_count)
+  );
+
+  const missing = all.filter(c =>
+    c.subscriber_count == null
+  );
+
   const result = {
-    sort: SORT,
-    pagesScanned,
-    received,
-    uniqueChannels: ids.size,
-    duplicateCount,
-    blogs,
-    ordinaryChannels: ids.size - blogs,
-    lastTotalCount,
-    stoppedReason,
-    minId: Math.min(...[...ids].map(Number)),
-    maxId: Math.max(...[...ids].map(Number))
+    pagesChecked: PAGES,
+    uniqueChannels: all.length,
+    withSubscriberCount: valid.length,
+    missingSubscriberCount: missing.length,
+    zeroSubscribers: valid.filter(c => c.subscriber_count === 0).length,
+    minSubscribers: valid.length
+      ? Math.min(...valid.map(c => c.subscriber_count))
+      : null,
+    maxSubscribers: valid.length
+      ? Math.max(...valid.map(c => c.subscriber_count))
+      : null,
+    samples: all.slice(0, 15),
+    missingSamples: missing.slice(0, 10)
   };
 
-  console.log('\n========== FULL SORT 1 RESULT ==========');
+  console.log('\n========== SUBSCRIBER AUDIT ==========');
   console.log(JSON.stringify(result, null, 2));
-  console.log('Основная база и публикация не изменялись.');
+  console.log('\nОсновная база и публикация не изменялись.');
 }
 
 main().catch(error => {
-  console.error('FULL_SORT_AUDIT_FAILED:', error);
+  console.error('SUBSCRIBER_AUDIT_FAILED:', error);
   process.exitCode = 1;
 });
