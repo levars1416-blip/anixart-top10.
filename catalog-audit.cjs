@@ -1,9 +1,41 @@
-
 'use strict';
 
 const { Anixart, DefaultResult } = require('anixapi');
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+function inspectShape(value, depth = 0) {
+  if (value === null) return null;
+
+  if (Array.isArray(value)) {
+    return {
+      type: 'array',
+      length: value.length,
+      firstItemKeys:
+        value.length && value[0] && typeof value[0] === 'object'
+          ? Object.keys(value[0])
+          : []
+    };
+  }
+
+  if (typeof value !== 'object') {
+    return value;
+  }
+
+  if (depth >= 3) {
+    return { type: 'object', keys: Object.keys(value) };
+  }
+
+  const result = {};
+
+  for (const [key, item] of Object.entries(value)) {
+    if (key === 'content') {
+      result[key] = inspectShape(item, depth + 1);
+    } else {
+      result[key] = inspectShape(item, depth + 1);
+    }
+  }
+
+  return result;
+}
 
 async function main() {
   const login = process.env.ANIXART_LOGIN;
@@ -16,6 +48,7 @@ async function main() {
   const client = new Anixart();
 
   console.log('Вход в AniXart...');
+
   const loginCode = await client.login(login, password);
 
   if (loginCode !== DefaultResult.Ok) {
@@ -23,111 +56,45 @@ async function main() {
   }
 
   console.log('Авторизация успешна.');
+  console.log('Запрашиваю первую страницу каталога...');
 
-  const ids = new Set();
-  let totalFromApi = null;
-  let pagesFromApi = null;
-  let scanned = 0;
-  let blogsReturned = 0;
-  let missingIds = 0;
-  let firstSample = [];
-  let lastSample = [];
+  const response = await client.endpoints.channel.channels(1, {
+    is_blog: false
+  });
 
-  for (let page = 1; page <= 2000; page++) {
-    const response = await client.endpoints.channel.channels(page, {
-      is_blog: false
-    });
+  console.log('API_RESPONSE_KEYS=' + JSON.stringify(
+    Object.keys(response || {})
+  ));
 
-    if (response?.code !== 0 || !Array.isArray(response.content)) {
-      throw new Error(`Ошибка страницы ${page}: ${response?.code}`);
-    }
+  console.log('API_RESPONSE_SHAPE=' + JSON.stringify(
+    inspectShape(response),
+    null,
+    2
+  ));
 
-    if (page === 1) {
-      totalFromApi = Number(response.total_count);
-      pagesFromApi = Number(response.total_page_count);
+  console.log('API_RESPONSE_CODE=' + response?.code);
+  console.log('CONTENT_IS_ARRAY=' + Array.isArray(response?.content));
 
-      if (!Number.isFinite(totalFromApi) ||
-          !Number.isFinite(pagesFromApi) ||
-          pagesFromApi < 1) {
-        throw new Error('API не вернул корректное количество каналов или страниц');
-      }
+  if (Array.isArray(response?.content)) {
+    console.log('CHANNELS_ON_PAGE=' + response.content.length);
 
-      console.log(`Всего каналов по API: ${totalFromApi}`);
-      console.log(`Всего страниц: ${pagesFromApi}`);
-
-      firstSample = response.content.slice(0, 5);
-    }
-
-    for (const channel of response.content) {
-      scanned++;
-
-      const id = Number(channel?.id);
-
-      if (!Number.isFinite(id)) {
-        missingIds++;
-        continue;
-      }
-
-      if (ids.has(String(id))) {
-        console.warn(`Повторный ID: ${id}`);
-      }
-
-      ids.add(String(id));
-
-      if (channel.is_blog === true) {
-        blogsReturned++;
-      }
-    }
-
-    lastSample = response.content.slice(-5);
-
-    console.log(
-      `Страница ${page}/${pagesFromApi}: ${response.content.length}; всего ${scanned}`
-    );
-
-    if (page >= pagesFromApi) break;
-
-    if (response.content.length === 0) {
-      throw new Error(`Неожиданно пустая страница ${page}`);
-    }
-
-    if (page === 2000) {
-      throw new Error('Превышен предел страниц');
-    }
-
-    await sleep(250);
+    console.log('CHANNEL_SAMPLE=' + JSON.stringify(
+      response.content.slice(0, 3).map(channel => ({
+        id: channel?.id,
+        title: channel?.title,
+        is_blog: channel?.is_blog,
+        is_deleted: channel?.is_deleted
+      })),
+      null,
+      2
+    ));
   }
 
-  const result = {
-    success:
-      scanned === totalFromApi &&
-      ids.size === totalFromApi &&
-      blogsReturned === 0 &&
-      missingIds === 0,
-    totalFromApi,
-    pagesFromApi,
-    scanned,
-    uniqueChannels: ids.size,
-    blogsReturned,
-    missingIds,
-    firstSample,
-    lastSample
-  };
-
-  console.log(
-    'CATALOG_AUDIT_RESULT=' +
-    JSON.stringify(result, null, 2)
-  );
-
-  if (!result.success) {
-    throw new Error('Проверка полноты каталога не пройдена');
-  }
-
-  console.log('УСПЕХ: все страницы каталога проверены.');
+  console.log('CATALOG_DIAGNOSTIC_FINISHED');
   console.log('Существующая база проекта не изменялась.');
 }
 
 main().catch(error => {
-  console.error('CATALOG_AUDIT_FAILED:', error);
+  console.error('CATALOG_DIAGNOSTIC_FAILED:', error);
   process.exitCode = 1;
 });
