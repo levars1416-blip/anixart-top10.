@@ -158,28 +158,41 @@
   "4539": {
     "id": 4539,
     "title": "❄ уᴦоᴧочᴇᴋ иdʎɓ",
-    "subscribers": 642,
+    "subscribers": 0,
     "isBlog": false,
     "isDeleted": false,
     "blogProfileId": 0,
-    "articleCount": 2822,
+    "articleCount": 0,
     "channelUrl": "https://anixart-app.com/channel/4539",
-    "lastArticleAt": "1970-01-21T19:30:16.446Z",
-    "lastSeenAt": "2026-12-25T19:28:33.420Z",
+    "lastArticleAt": "2026-12-25T23:25:38.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.059Z",
     "subscriberCheckedAt": "2026-12-25T21:08:54.788Z"
   },
   "4927": {
     "id": 4927,
     "title": "ロマンチックなページ 🌠",
-    "subscribers": 295,
+    "subscribers": 0,
     "isBlog": false,
     "isDeleted": false,
     "blogProfileId": 0,
-    "articleCount": 2351,
+    "articleCount": 0,
     "channelUrl": "https://anixart-app.com/channel/4927",
-    "lastArticleAt": "2026-12-25T20:20:14.000Z",
-    "lastSeenAt": "2026-12-25T21:02:36.993Z",
+    "lastArticleAt": "2026-12-25T22:15:43.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.059Z",
     "subscriberCheckedAt": "2026-12-25T21:08:54.950Z"
+  },
+  "5062": {
+    "id": 5062,
+    "title": "║ Картонная Броня Дефолта ☵ KBD ║",
+    "subscribers": 54,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 130,
+    "channelUrl": "https://anixart-app.com/channel/5062",
+    "lastArticleAt": "2026-12-25T20:56:07.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.543Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:15.155Z"
   },
   "5419": {
     "id": 5419,
@@ -193,6 +206,19 @@
     "lastArticleAt": "2026-12-25T19:25:36.000Z",
     "lastSeenAt": "2026-12-25T21:02:36.427Z",
     "subscriberCheckedAt": "2026-12-25T20:11:48.814Z"
+  },
+  "6250": {
+    "id": 6250,
+    "title": "DOBROVOICE",
+    "subscribers": 1382,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 716,
+    "channelUrl": "https://anixart-app.com/channel/6250",
+    "lastArticleAt": "2026-12-25T20:42:23.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.543Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:15.327Z"
   },
   "7479": {
     "id": 7479,
@@ -219,6 +245,19 @@
     "lastArticleAt": "2026-12-25T17:58:47.000Z",
     "lastSeenAt": "2026-12-25T21:02:37.278Z",
     "subscriberCheckedAt": "2026-12-25T21:11:05.287Z"
+  },
+  "8263": {
+    "id": 8263,
+    "title": "Всеведующий канал",
+    "subscribers": 48,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 245,
+    "channelUrl": "https://anixart-app.com/channel/8263",
+    "lastArticleAt": "2026-12-25T21:00:50.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.543Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:15.482Z"
   },
   "9461": {
     "id": 9461,
@@ -259,17 +298,30 @@
     "lastSeenAt": "2026-12-25T21:02:36.993Z",
     "subscriberCheckedAt": "2026-12-25T21:11:05.931Z"
   },
-  "11306": {
-    "id": 11306,
-    "title": "Defoltikk Games ≈DG≈",
-    "subscribers": 29,
+  "11002": {
+    "id": 11002,
+    "title": "🍪 Общество Кок'а",
+    "subscribers": 39,
     "isBlog": false,
     "isDeleted": false,
     "blogProfileId": 0,
-    "articleCount": 132,
+    "articleCount": 282,
+    "channelUrl": "https://anixart-app.com/channel/11002",
+    "lastArticleAt": "2026-12-25T21:53:04.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.296Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:15.626Z"
+  },
+  "11306": {
+    "id": 11306,
+    "title": "Defoltikk Games ≈DG≈",
+    "subscribers": 0,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 0,
     "channelUrl": "https://anixart-app.com/channel/11306",
-    "lastArticleAt": "2026-12-25T20:13:26.000Z",
-    "lastSeenAt": "2026-12-25T21:02:36.142Z",
+    "lastArticleAt": "2026-12-25T21:38:39.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.296Z",
     "subscriberCheckedAt": "2026-12-25T21:02:37.875Z"
   },
   "11370": {
@@ -324,6 +376,19 @@
     "lastSeenAt": "2026-12-25T21:02:37.278Z",
     "subscriberCheckedAt": "2026-12-25T21:11:06.210Z"
   },
+  "13651": {
+    "id": 13651,
+    "title": "Naruto",
+    "subscribers": 140,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 168,
+    "channelUrl": "https://anixart-app.com/channel/13651",
+    "lastArticleAt": "2026-12-25T22:21:08.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.059Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:15.770Z"
+  },
   "15013": {
     "id": 15013,
     "title": "ᴨᴩиᴄᴛᴀнищᴇ ɸᴇнᴩиᴩᴀ",
@@ -353,14 +418,14 @@
   "15296": {
     "id": 15296,
     "title": "Мастерская Мᥙɜᥲρᥙ",
-    "subscribers": 173,
+    "subscribers": 0,
     "isBlog": false,
     "isDeleted": false,
     "blogProfileId": 0,
-    "articleCount": 361,
+    "articleCount": 0,
     "channelUrl": "https://anixart-app.com/channel/15296",
-    "lastArticleAt": "2026-12-25T20:09:41.000Z",
-    "lastSeenAt": "2026-12-25T21:02:37.278Z",
+    "lastArticleAt": "2026-12-25T22:54:14.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.543Z",
     "subscriberCheckedAt": "2026-12-25T21:11:06.351Z"
   },
   "15571": {
@@ -375,6 +440,19 @@
     "lastArticleAt": "2026-12-25T19:27:13.000Z",
     "lastSeenAt": "2026-12-25T21:02:36.427Z",
     "subscriberCheckedAt": "2026-12-25T20:11:49.326Z"
+  },
+  "15944": {
+    "id": 15944,
+    "title": "Mitaka",
+    "subscribers": 40,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 209,
+    "channelUrl": "https://anixart-app.com/channel/15944",
+    "lastArticleAt": "2026-12-25T22:07:47.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.060Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:15.922Z"
   },
   "18365": {
     "id": 18365,
@@ -402,18 +480,44 @@
     "lastSeenAt": "2026-12-25T21:02:37.278Z",
     "subscriberCheckedAt": "2026-12-25T21:11:06.495Z"
   },
-  "20644": {
-    "id": 20644,
-    "title": "Anime Shelter",
-    "subscribers": 20,
+  "20146": {
+    "id": 20146,
+    "title": "Аниме Гослинг",
+    "subscribers": 3,
     "isBlog": false,
     "isDeleted": false,
     "blogProfileId": 0,
-    "articleCount": 127,
+    "articleCount": 22,
+    "channelUrl": "https://anixart-app.com/channel/20146",
+    "lastArticleAt": "2026-12-25T20:53:33.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.543Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:16.065Z"
+  },
+  "20644": {
+    "id": 20644,
+    "title": "Anime Shelter",
+    "subscribers": 0,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 0,
     "channelUrl": "https://anixart-app.com/channel/20644",
-    "lastArticleAt": "2026-12-25T18:20:02.000Z",
-    "lastSeenAt": "2026-12-25T21:02:37.278Z",
+    "lastArticleAt": "2026-12-25T22:48:13.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.059Z",
     "subscriberCheckedAt": "2026-12-25T21:11:06.635Z"
+  },
+  "20950": {
+    "id": 20950,
+    "title": "Дефолтный шитпост",
+    "subscribers": 5,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 16,
+    "channelUrl": "https://anixart-app.com/channel/20950",
+    "lastArticleAt": "2026-12-25T21:04:16.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.296Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:16.208Z"
   },
   "20995": {
     "id": 20995,
@@ -467,6 +571,19 @@
     "lastSeenAt": "2026-12-25T21:02:36.993Z",
     "subscriberCheckedAt": "2026-12-25T21:11:06.913Z"
   },
+  "21476": {
+    "id": 21476,
+    "title": "Разбор профиля | Anixart",
+    "subscribers": 96,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 128,
+    "channelUrl": "https://anixart-app.com/channel/21476",
+    "lastArticleAt": "2026-12-25T20:43:19.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.543Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:16.363Z"
+  },
   "21671": {
     "id": 21671,
     "title": "любители большой семьи булочек",
@@ -506,6 +623,19 @@
     "lastSeenAt": "2026-12-25T21:02:36.427Z",
     "subscriberCheckedAt": "2026-12-25T20:18:47.956Z"
   },
+  "22019": {
+    "id": 22019,
+    "title": "церковь имени наначи",
+    "subscribers": 3,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 13,
+    "channelUrl": "https://anixart-app.com/channel/22019",
+    "lastArticleAt": "2026-12-25T20:49:10.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.543Z",
+    "subscriberCheckedAt": "2026-12-26T01:29:16.516Z"
+  },
   "22038": {
     "id": 22038,
     "title": "Хайку",
@@ -518,6 +648,32 @@
     "lastArticleAt": "2026-12-25T17:16:30.000Z",
     "lastSeenAt": "2026-12-25T20:18:47.561Z",
     "subscriberCheckedAt": "2026-12-25T19:51:21.116Z"
+  },
+  "22090": {
+    "id": 22090,
+    "title": "꒰ა - little steps — better days - ໒꒱",
+    "subscribers": 0,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 0,
+    "channelUrl": "https://anixart-app.com/channel/22090",
+    "lastArticleAt": "2026-12-25T22:21:34.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.059Z",
+    "subscriberCheckedAt": null
+  },
+  "22095": {
+    "id": 22095,
+    "title": "Кьюбифукс",
+    "subscribers": 0,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 0,
+    "channelUrl": "https://anixart-app.com/channel/22095",
+    "lastArticleAt": "2026-12-25T21:55:21.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.296Z",
+    "subscriberCheckedAt": null
   },
   "22135": {
     "id": 22135,
@@ -548,14 +704,27 @@
   "22147": {
     "id": 22147,
     "title": "Статистика Anixart",
-    "subscribers": 3,
+    "subscribers": 0,
     "isBlog": false,
     "isDeleted": false,
     "blogProfileId": 0,
-    "articleCount": 1,
+    "articleCount": 0,
     "channelUrl": "https://anixart-app.com/channel/22147",
-    "lastArticleAt": "2026-12-25T19:58:22.000Z",
-    "lastSeenAt": "2026-12-25T21:02:36.142Z",
+    "lastArticleAt": "2026-12-25T21:13:49.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.296Z",
     "subscriberCheckedAt": "2026-12-25T21:02:38.646Z"
+  },
+  "22149": {
+    "id": 22149,
+    "title": "На Слух / composer (beta)",
+    "subscribers": 0,
+    "isBlog": false,
+    "isDeleted": false,
+    "blogProfileId": 0,
+    "articleCount": 0,
+    "channelUrl": "https://anixart-app.com/channel/22149",
+    "lastArticleAt": "2026-12-25T21:48:09.000Z",
+    "lastSeenAt": "2026-12-26T01:29:14.296Z",
+    "subscriberCheckedAt": null
   }
 }
