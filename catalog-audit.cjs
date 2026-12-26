@@ -2,40 +2,7 @@
 
 const { Anixart, DefaultResult } = require('anixapi');
 
-function inspectShape(value, depth = 0) {
-  if (value === null) return null;
-
-  if (Array.isArray(value)) {
-    return {
-      type: 'array',
-      length: value.length,
-      firstItemKeys:
-        value.length && value[0] && typeof value[0] === 'object'
-          ? Object.keys(value[0])
-          : []
-    };
-  }
-
-  if (typeof value !== 'object') {
-    return value;
-  }
-
-  if (depth >= 3) {
-    return { type: 'object', keys: Object.keys(value) };
-  }
-
-  const result = {};
-
-  for (const [key, item] of Object.entries(value)) {
-    if (key === 'content') {
-      result[key] = inspectShape(item, depth + 1);
-    } else {
-      result[key] = inspectShape(item, depth + 1);
-    }
-  }
-
-  return result;
-}
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function main() {
   const login = process.env.ANIXART_LOGIN;
@@ -48,7 +15,6 @@ async function main() {
   const client = new Anixart();
 
   console.log('Вход в AniXart...');
-
   const loginCode = await client.login(login, password);
 
   if (loginCode !== DefaultResult.Ok) {
@@ -56,42 +22,83 @@ async function main() {
   }
 
   console.log('Авторизация успешна.');
-  console.log('Запрашиваю первую страницу каталога...');
 
-  const response = await client.endpoints.channel.channels(1, {
-    is_blog: false
-  });
+  const tests = [
+    { name: 'WITHOUT_FILTER', filter: {} },
+    { name: 'WITHOUT_BLOGS', filter: { is_blog: false } }
+  ];
 
-  console.log('API_RESPONSE_KEYS=' + JSON.stringify(
-    Object.keys(response || {})
-  ));
+  const results = {};
 
-  console.log('API_RESPONSE_SHAPE=' + JSON.stringify(
-    inspectShape(response),
-    null,
-    2
-  ));
+  for (const test of tests) {
+    console.log(`\n=== ${test.name} ===`);
 
-  console.log('API_RESPONSE_CODE=' + response?.code);
-  console.log('CONTENT_IS_ARRAY=' + Array.isArray(response?.content));
+    results[test.name] = [];
 
-  if (Array.isArray(response?.content)) {
-    console.log('CHANNELS_ON_PAGE=' + response.content.length);
+    for (let page = 0; page <= 8; page++) {
+      try {
+        const response = await client.endpoints.channel.channels(
+          page,
+          test.filter
+        );
 
-    console.log('CHANNEL_SAMPLE=' + JSON.stringify(
-      response.content.slice(0, 3).map(channel => ({
-        id: channel?.id,
-        title: channel?.title,
-        is_blog: channel?.is_blog,
-        is_deleted: channel?.is_deleted
-      })),
-      null,
-      2
-    ));
+        const content = Array.isArray(response?.content)
+          ? response.content
+          : [];
+
+        const item = {
+          requestedPage: page,
+          code: response?.code,
+          responseKeys: Object.keys(response || {}),
+          currentPage: response?.current_page ?? null,
+          totalCount: response?.total_count ?? null,
+          totalPageCount: response?.total_page_count ?? null,
+          channels: content.length,
+          blogs: content.filter(x => x?.is_blog === true).length,
+          deleted: content.filter(x => x?.is_deleted === true).length,
+          ids: content.map(x => x?.id).filter(Boolean),
+          sample: content.slice(0, 3).map(x => ({
+            id: x?.id,
+            title: x?.title,
+            is_blog: x?.is_blog,
+            is_deleted: x?.is_deleted
+          }))
+        };
+
+        results[test.name].push(item);
+
+        console.log(JSON.stringify({
+          page: item.requestedPage,
+          code: item.code,
+          currentPage: item.currentPage,
+          totalCount: item.totalCount,
+          totalPageCount: item.totalPageCount,
+          channels: item.channels,
+          blogs: item.blogs,
+          deleted: item.deleted,
+          firstIds: item.ids.slice(0, 5)
+        }));
+
+      } catch (error) {
+        console.log(JSON.stringify({
+          requestedPage: page,
+          error: error.message
+        }));
+      }
+
+      await sleep(300);
+    }
   }
 
-  console.log('CATALOG_DIAGNOSTIC_FINISHED');
-  console.log('Существующая база проекта не изменялась.');
+  console.log('\n=== FULL_DIAGNOSTIC_RESULT ===');
+
+  console.log(
+    'CATALOG_PAGE_DIAGNOSTIC=' +
+    JSON.stringify(results, null, 2)
+  );
+
+  console.log('\nДиагностика завершена.');
+  console.log('Основная база проекта не изменялась.');
 }
 
 main().catch(error => {
