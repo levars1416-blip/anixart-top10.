@@ -1,3 +1,4 @@
+
 name: AniXart Catalog Audit
 
 on:
@@ -24,8 +25,16 @@ jobs:
           npm init -y
           npm install --no-audit --no-fund --no-save anixapi@0.4.4
 
-      - name: Audit complete channel catalog
+      - name: Collect all channel subscribers
         env:
           ANIXART_LOGIN: ${{ secrets.ANIXART_LOGIN }}
           ANIXART_PASSWORD: ${{ secrets.ANIXART_PASSWORD }}
         run: node catalog-audit.cjs
+
+      - name: Save collected database
+        uses: actions/upload-artifact@v4
+        with:
+          name: anixart-channel-subscribers
+          path: data/channel-subscribers.json
+          if-no-files-found: error
+          retention-days: 30
