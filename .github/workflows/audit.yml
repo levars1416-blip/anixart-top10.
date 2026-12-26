@@ -1,0 +1,31 @@
+name: AniXart Catalog Audit
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install AniXart library
+        run: |
+          npm init -y
+          npm install --no-audit --no-fund --no-save anixapi@0.4.4
+
+      - name: Audit complete channel catalog
+        env:
+          ANIXART_LOGIN: ${{ secrets.ANIXART_LOGIN }}
+          ANIXART_PASSWORD: ${{ secrets.ANIXART_PASSWORD }}
+        run: node catalog-audit.cjs
