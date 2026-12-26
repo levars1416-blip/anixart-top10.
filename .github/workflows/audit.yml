@@ -1,15 +1,22 @@
 
-name: AniXart Catalog Audit
+name: AniXart Catalog Audit and Ranking
 
 on:
+  schedule:
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: anixart-ranking
+  cancel-in-progress: false
+
 jobs:
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Download repository
@@ -25,13 +32,14 @@ jobs:
           npm init -y
           npm install --no-audit --no-fund --no-save anixapi@0.4.4
 
-      - name: Collect all channel subscribers
+      - name: Collect all channel subscribers and update ranking
         env:
           ANIXART_LOGIN: ${{ secrets.ANIXART_LOGIN }}
           ANIXART_PASSWORD: ${{ secrets.ANIXART_PASSWORD }}
         run: node catalog-audit.cjs
 
-      - name: Save collected database
+      - name: Save collected database artifact (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: anixart-channel-subscribers
