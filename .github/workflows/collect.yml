@@ -1,16 +1,17 @@
 
 name: AniXart Top 10 Collector
 
+# Legacy collector is kept available for manual diagnostics only.
+# Its old schedule is disabled to prevent it from competing with
+# catalog-audit.cjs and overwriting the new ranking.
 on:
-  schedule:
-    - cron: "2-59/5 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: anixart-collector
+  group: anixart-legacy-collector
   cancel-in-progress: false
 
 jobs:
